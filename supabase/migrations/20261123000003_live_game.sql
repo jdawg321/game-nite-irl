@@ -558,7 +558,7 @@ begin
            hiders_first and n_hiders > 1 as shared, b.found_at, b.best_distance_m
       from base b where b.role = 'hider'
   ),
-  found as (
+  found_rows as (
     select b.user_id, b.display_name, 'found'::text,
            (case when hiders_first then n_hiders else 0 end
              + rank() over (order by b.found_at))::int,
@@ -572,7 +572,7 @@ begin
            count(*) over (partition by floor(b.best_distance_m / 5), b.best_at) > 1, b.found_at, b.best_distance_m
       from base b where b.role = 'seeker' and b.found_at is null
   )
-  select * from hiders union all select * from found union all select * from unfinished
+  select * from hiders union all select * from found_rows union all select * from unfinished
   order by 4 nulls first, 3;
 end $$;
 

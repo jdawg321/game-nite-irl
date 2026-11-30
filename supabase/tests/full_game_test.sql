@@ -1,10 +1,10 @@
 -- Game Nite: full-game test. Run after migrations 0001–0004 are applied.
 -- Plays a whole game with fake users and checks every rule. Everything runs in
 -- one transaction and is ROLLED BACK, so nothing is left in the database.
--- Read the `out` table at the end: every row should say PASS.
+-- The final step raises an error that lists every check: each should say PASS.
 begin;
 
-create temp table out(step int generated always as identity, check_name text, result text) on commit drop;
+create temp table out(at timestamptz default clock_timestamp(), check_name text, result text) on commit drop;
 grant all on out to authenticated;
 create temp table ids(k text primary key, v uuid) on commit drop;
 grant all on ids to authenticated;
@@ -23,7 +23,8 @@ select ('00000000-0000-0000-0000-00000000000' || i)::uuid, '00000000-0000-0000-0
        'authenticated', 'authenticated', 't' || i || '@test.local'
   from generate_series(1, 5) i;
 update public.profiles set display_name = 'Player ' || right(id::text, 1), is_adult = true, rules_ack_at = now(),
-       replay_consent = (right(id::text, 1) = '2');
+       replay_consent = (right(id::text, 1) = '2')
+ where id::text like '00000000-0000-0000-0000-00000000000_';
 update public.profiles set is_organizer = true where id = '00000000-0000-0000-0000-000000000001';
 
 set local role authenticated;
@@ -150,5 +151,9 @@ select pg_temp.ok('delete: auth user and profile are gone',
   not exists(select 1 from auth.users where id = '00000000-0000-0000-0000-000000000005')
   and not exists(select 1 from public.profiles where id = '00000000-0000-0000-0000-000000000005'));
 
-select step, check_name, result from out order by step;
+-- Report the results by raising them as an error: that also aborts (rolls back)
+-- the whole transaction, so nothing from this test is kept.
+do $$ begin
+  raise exception 'TEST RESULTS %', (select json_agg(json_build_object('check', check_name, 'result', result) order by at) from out);
+end $$;
 rollback;
