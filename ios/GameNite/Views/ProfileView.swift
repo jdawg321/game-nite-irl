@@ -12,13 +12,13 @@ struct ProfileView: View {
             VStack(alignment: .leading, spacing: 16) {
                 HStack(spacing: 14) {
                     Text(String((app.profile?.displayName ?? "?").prefix(1)).uppercased())
-                        .font(.system(size: 26, weight: .black))
+                        .font(.display(26, .black))
                         .foregroundStyle(Theme.ctaInk)
                         .frame(width: 60, height: 60)
                         .background(Theme.neon, in: Circle())
                     VStack(alignment: .leading, spacing: 4) {
                         Text(app.profile?.displayName ?? "Player")
-                            .font(.system(size: 24, weight: .black).width(.expanded))
+                            .font(.display(24, .black))
                         HStack(spacing: 6) {
                             Pill(text: "18+ verified", tint: Theme.ok)
                             if app.profile?.isOrganizer == true { Pill(text: "Organizer", tint: Theme.neon) }
@@ -30,9 +30,9 @@ struct ProfileView: View {
                 Toggle(isOn: Binding(get: { app.profile?.replayConsent ?? false },
                                      set: { v in Task { await app.setReplayConsent(v) } })) {
                     VStack(alignment: .leading, spacing: 2) {
-                        Text("Include me in replays").font(.body.weight(.semibold))
+                        Text("Include me in replays").font(.gn(.body, .semibold))
                         Text("Organizers can replay your path for 7 days after a game.")
-                            .font(.footnote).foregroundStyle(Theme.muted)
+                            .font(.gn(.footnote)).foregroundStyle(Theme.muted)
                     }
                 }
                 .tint(Theme.neon)
@@ -40,14 +40,14 @@ struct ProfileView: View {
 
                 if app.profile?.isOrganizer == true {
                     VStack(alignment: .leading, spacing: 6) {
-                        Text("Organizer tools").font(.headline)
+                        Text("Organizer tools").font(.gn(.headline))
                         Text("Create games, open lobbies and run live games from the Organize tab.")
-                            .font(.subheadline).foregroundStyle(Theme.muted)
+                            .font(.gn(.subheadline)).foregroundStyle(Theme.muted)
                         Button {
                             app.selectedTab = .organize
                         } label: {
                             Label("Go to Organize", systemImage: "slider.horizontal.3")
-                                .font(.subheadline.weight(.semibold))
+                                .font(.gn(.subheadline, .semibold))
                                 .foregroundStyle(Theme.neon)
                         }
                     }
@@ -61,9 +61,9 @@ struct ProfileView: View {
                         Label("GPS test", systemImage: "location.viewfinder")
                         Spacer()
                         if app.gpsTest.running { Pill(text: "Recording", tint: Theme.ok) }
-                        Image(systemName: "chevron.right").font(.footnote.weight(.bold)).foregroundStyle(Theme.muted)
+                        Image(systemName: "chevron.right").font(.gn(.footnote, .bold)).foregroundStyle(Theme.muted)
                     }
-                    .font(.subheadline.weight(.semibold))
+                    .font(.gn(.subheadline, .semibold))
                     .foregroundStyle(Theme.ink)
                     .panel()
                 }
@@ -71,9 +71,9 @@ struct ProfileView: View {
                 VStack(alignment: .leading, spacing: 10) {
                     Link("Privacy policy", destination: AppConfig.privacyURL)
                     Text("Version \(Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "") (\(Bundle.main.object(forInfoDictionaryKey: "CFBundleVersion") as? String ?? ""))")
-                        .font(.footnote).foregroundStyle(Theme.muted)
+                        .font(.gn(.footnote)).foregroundStyle(Theme.muted)
                 }
-                .font(.subheadline.weight(.semibold))
+                .font(.gn(.subheadline, .semibold))
                 .tint(Theme.neon)
                 .panel()
 

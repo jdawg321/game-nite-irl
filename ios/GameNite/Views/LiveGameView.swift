@@ -7,10 +7,12 @@ struct LiveGameView: View {
     let game: Game
     @Environment(AppState.self) private var app
     @State private var camera: MapCameraPosition = .userLocation(fallback: .automatic)
+    @State private var cameraSet = false
 
     private var live: LiveGameStore { app.live }
     private var clue: Clue? { live.clue }
-    private var hiding: Bool { clue?.mode == "hiding" || (clue == nil && app.myRole == .hider) }
+    /// Initial hiders, plus seekers who found the group (the server says so via the clue).
+    private var hiding: Bool { app.myRole == .hider || clue?.mode == "hiding" }
     private var paused: Bool { game.status == .paused }
 
     var body: some View {
@@ -45,7 +47,7 @@ struct LiveGameView: View {
                     .stroke(Theme.neon.opacity(0.7), lineWidth: 2)
                 Annotation("Start", coordinate: start) {
                     Image(systemName: "flag.fill")
-                        .font(.system(size: 12, weight: .bold))
+                        .font(.text(12, .bold))
                         .foregroundStyle(Theme.ctaInk)
                         .padding(6)
                         .background(Theme.neon, in: Circle())
@@ -63,8 +65,16 @@ struct LiveGameView: View {
             }
             UserAnnotation()
         }
-        .mapStyle(.standard(elevation: .flat, emphasis: .muted, pointsOfInterest: .excludingAll))
-        .mapControls { MapUserLocationButton(); MapCompass() }
+        .mapStyle(.standard(elevation: .realistic, emphasis: .muted, pointsOfInterest: .excludingAll))
+        .mapControls { MapUserLocationButton(); MapCompass(); MapPitchToggle() }
+        .overlay { MapTreatmentLayer() }
+        .onAppear {
+            // Tilted 3D view over the game area so buildings read in depth.
+            guard !cameraSet, let lat = game.startLat, let lng = game.startLng else { return }
+            cameraSet = true
+            camera = .camera(MapCamera(centerCoordinate: .init(latitude: lat, longitude: lng),
+                                       distance: 750, heading: 20, pitch: 58))
+        }
     }
 
     // MARK: Bottom panel
@@ -79,7 +89,7 @@ struct LiveGameView: View {
             }
             if let last = live.lastReportAt {
                 Text("Location shared \(last.formatted(.relative(presentation: .numeric)))")
-                    .font(.caption2).foregroundStyle(Theme.muted)
+                    .font(.gn(.caption2)).foregroundStyle(Theme.muted)
             }
         }
         .padding(14)
@@ -94,9 +104,9 @@ struct LiveGameView: View {
             Label {
                 VStack(alignment: .leading, spacing: 2) {
                     Text(app.myRole == .hider ? "You're hiding" : "You're in the hiding group")
-                        .font(.headline)
+                        .font(.gn(.headline))
                     Text("Stay together and keep quiet. When a seeker reaches you, they tap \u{201C}I found them\u{201D} and you confirm here.")
-                        .font(.footnote).foregroundStyle(Theme.muted)
+                        .font(.gn(.footnote)).foregroundStyle(Theme.muted)
                 }
             } icon: {
                 Image(systemName: "fish.fill").foregroundStyle(Theme.neon)
@@ -105,9 +115,9 @@ struct LiveGameView: View {
         ForEach(live.toConfirm) { f in
             VStack(alignment: .leading, spacing: 10) {
                 Text("\(f.seekerName) says they found you.")
-                    .font(.headline)
+                    .font(.gn(.headline))
                 Text("Are they here with the group?")
-                    .font(.footnote).foregroundStyle(Theme.muted)
+                    .font(.gn(.footnote)).foregroundStyle(Theme.muted)
                 HStack(spacing: 10) {
                     Button("Not here") { Task { await live.confirm(f, here: false) } }
                         .buttonStyle(.secondary)
@@ -123,14 +133,14 @@ struct LiveGameView: View {
         let seeking = ["proximity", "area", "periodic_hidden", "no_signal"].contains(clue?.mode ?? "")
         VStack(alignment: .leading, spacing: 4) {
             SectionLabel(text: "Your clue")
-            Text(clueText).font(.headline)
+            Text(clueText).font(.gn(.headline))
         }
         if let find = live.myFind, find.status == .confirming || find.status == .review {
             Label(find.status == .confirming ? "Waiting for the hiding group to confirm…" : "The organizer is checking your find.",
                   systemImage: "hourglass")
-                .font(.footnote).foregroundStyle(Theme.neon)
+                .font(.gn(.footnote)).foregroundStyle(Theme.neon)
         } else if let msg = live.findMessage {
-            Text(msg).font(.footnote).foregroundStyle(Theme.muted)
+            Text(msg).font(.gn(.footnote)).foregroundStyle(Theme.muted)
         }
         Button(live.findBusy ? "Checking…" : "I found them") { Task { await live.requestFind() } }
             .buttonStyle(.cta)
@@ -141,7 +151,7 @@ struct LiveGameView: View {
         guard let c = clue else { return "Loading…" }
         switch c.mode {
         case "countdown": return "Get ready. The game is about to start."
-        case "head_start": return "Head start. Wait at the start point until seeking begins."
+        case "head_start": return "Unlocks when seeking starts"
         case "proximity": return c.bandText
         case "area": return "The hiding group is somewhere in the shaded circle."
         case "periodic_hidden": return "Hiding area shows again in \(c.nextInS ?? 0) s."
@@ -159,38 +169,110 @@ struct PhaseHeader: View {
 
     var body: some View {
         TimelineView(.periodic(from: .now, by: 1)) { ctx in
-            let (label, target) = phase(at: ctx.date)
-            HStack(spacing: 10) {
-                Pill(text: hiding ? "Hiding" : "Seeking", tint: hiding ? Theme.cta : Theme.neon, filled: true)
-                Text(label).font(.subheadline.weight(.semibold))
-                Spacer()
-                if let target {
-                    Text(Self.clock(target.timeIntervalSince(ctx.date)))
-                        .font(.system(size: 20, weight: .black, design: .monospaced))
-                        .foregroundStyle(Theme.neon)
-                        .contentTransition(.numericText())
-                }
+            let phase = GamePhase.at(ctx.date, game: game)
+            if phase.isBeforeSeeking {
+                CountdownCard(game: game, phase: phase, now: ctx.date, hiding: hiding)
+                    .transition(.move(edge: .top).combined(with: .opacity))
+            } else {
+                compact(phase, now: ctx.date)
+                    .transition(.opacity)
             }
-            .padding(.horizontal, 14).padding(.vertical, 10)
-            .background(.ultraThinMaterial, in: Capsule())
-            .overlay(Capsule().strokeBorder(Theme.line, lineWidth: 1))
         }
+        .animation(.smooth, value: GamePhase.at(.now, game: game).isBeforeSeeking)
     }
 
-    private func phase(at now: Date) -> (String, Date?) {
-        switch game.status {
-        case .preparing: return ("Starting…", game.seekStartsAt.map { _ in (game.startedAt ?? now).addingTimeInterval(10) })
-        case .paused: return ("Paused", nil)
-        case .active:
-            if let s = game.seekStartsAt, now < s { return (hiding ? "Hide! Seekers leave in" : "Head start", s) }
-            return ("Time left", game.endsAt)
-        default: return ("", nil)
+    private func compact(_ phase: GamePhase, now: Date) -> some View {
+        HStack(spacing: 10) {
+            Pill(text: hiding ? "Hiding" : "Seeking", tint: hiding ? Theme.cta : Theme.neon, filled: true)
+            Text(Self.label(phase)).font(.gn(.subheadline, .semibold))
+            Spacer()
+            if let target = phase.target {
+                Text(Self.clock(target.timeIntervalSince(now)))
+                    .font(.display(22, .heavy).monospacedDigit())
+                    .foregroundStyle(Theme.neon)
+                    .contentTransition(.numericText())
+            }
+        }
+        .padding(.horizontal, 14).padding(.vertical, 10)
+        .background(.ultraThinMaterial, in: Capsule())
+        .overlay(Capsule().strokeBorder(Theme.line, lineWidth: 1))
+    }
+
+    static func label(_ phase: GamePhase) -> String {
+        switch phase {
+        case .seeking: "Time left"
+        case .paused: "Paused"
+        case .ending: "Wrapping up…"
+        case .getReady: "Game starts in"
+        case .headStart: "Seekers released in"
+        case .notStarted: ""
         }
     }
 
     static func clock(_ seconds: TimeInterval) -> String {
         let s = max(0, Int(seconds.rounded(.up)))
         return String(format: "%d:%02d", s / 60, s % 60)
+    }
+}
+
+/// The big shared countdown both hiders and seekers see from the moment the
+/// organizer taps Start until seekers are released.
+struct CountdownCard: View {
+    let game: Game
+    let phase: GamePhase
+    let now: Date
+    let hiding: Bool
+
+    private var title: String {
+        switch phase {
+        case .getReady: "Game starts in"
+        default: hiding ? "Hide! Seekers released in" : "Seekers released in"
+        }
+    }
+
+    private var helper: String {
+        switch phase {
+        case .getReady:
+            hiding ? "You're hiding. At 0:00, head out and hide inside the game area."
+                   : "You're seeking. Stay at the start point."
+        default:
+            hiding ? "Find a spot inside the game area and stay quiet."
+                   : "Stay at the start point. Then \(game.config.durationMin):00 to find them."
+        }
+    }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            HStack {
+                Pill(text: hiding ? "You're hiding" : "You're seeking",
+                     tint: hiding ? Theme.cta : Theme.neon, filled: true)
+                Spacer()
+                Text(phase == .getReady(until: phase.target ?? now) ? "Get ready" : "Hiders are hiding")
+                    .font(.gn(.caption)).foregroundStyle(Theme.muted)
+            }
+            Text(title).font(.gn(.subheadline, .semibold)).foregroundStyle(Theme.muted)
+            Text(PhaseHeader.clock((phase.target ?? now).timeIntervalSince(now)))
+                .font(.display(68, .heavy, relativeTo: .largeTitle).monospacedDigit())
+                .foregroundStyle(.white)
+                .contentTransition(.numericText(countsDown: true))
+                .minimumScaleFactor(0.6)
+                .lineLimit(1)
+            GeometryReader { geo in
+                ZStack(alignment: .leading) {
+                    Capsule().fill(Theme.surface2)
+                    Capsule()
+                        .fill(LinearGradient(colors: [Theme.neon, .white], startPoint: .leading, endPoint: .trailing))
+                        .frame(width: geo.size.width * phase.progress(at: now))
+                }
+            }
+            .frame(height: 6)
+            Text(helper).font(.gn(.footnote)).foregroundStyle(Theme.muted)
+        }
+        .padding(18)
+        .background(Theme.bg.opacity(0.92), in: RoundedRectangle(cornerRadius: 24, style: .continuous))
+        .overlay(RoundedRectangle(cornerRadius: 24, style: .continuous).strokeBorder(Theme.line, lineWidth: 1))
+        .shadow(color: Theme.neon.opacity(0.45), radius: 22, y: 10)
+        .accessibilityElement(children: .combine)
     }
 }
 
@@ -216,7 +298,7 @@ struct Banner: View {
 
     var body: some View {
         Label(text, systemImage: icon)
-            .font(.footnote.weight(.semibold))
+            .font(.gn(.footnote, .semibold))
             .foregroundStyle(tint)
             .padding(12)
             .frame(maxWidth: .infinity, alignment: .leading)
@@ -230,9 +312,9 @@ struct LocationNeededCard: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
-            Label("Location is off", systemImage: "location.slash").font(.headline)
+            Label("Location is off", systemImage: "location.slash").font(.gn(.headline))
             Text("Game Nite needs your location during the game to check finds and keep you inside the game area.")
-                .font(.footnote).foregroundStyle(Theme.muted)
+                .font(.gn(.footnote)).foregroundStyle(Theme.muted)
             if app.location.isDenied {
                 Button("Open Settings") {
                     if let url = URL(string: UIApplication.openSettingsURLString) { UIApplication.shared.open(url) }
@@ -257,13 +339,13 @@ struct PausedOverlay: View {
             Image(systemName: emergency ? "exclamationmark.octagon.fill" : "pause.circle.fill")
                 .font(.system(size: 52))
             Text(emergency ? "Emergency pause" : "Game paused")
-                .font(.system(size: 30, weight: .black).width(.expanded))
+                .font(.display(30, .black))
             Text(emergency
                  ? "Stop where you are. Stay off the street and wait for the organizer's instructions."
                  : "Hold your position. The clock is stopped and player locations are hidden.")
                 .multilineTextAlignment(.center)
             if let reason = game.pauseReason, !reason.isEmpty {
-                Text(reason).font(.footnote).opacity(0.85).multilineTextAlignment(.center)
+                Text(reason).font(.gn(.footnote)).opacity(0.85).multilineTextAlignment(.center)
             }
         }
         .foregroundStyle(emergency ? Color.white : Theme.ink)
@@ -288,8 +370,8 @@ struct ResultsView: View {
             VStack(alignment: .leading, spacing: 16) {
                 VStack(alignment: .leading, spacing: 6) {
                     SectionLabel(text: game.status == .terminated ? "Game stopped" : "Game over")
-                    Text(game.title).font(.system(size: 26, weight: .black).width(.expanded))
-                    if let reason = game.endReason { Text(reason).font(.subheadline).foregroundStyle(Theme.muted) }
+                    Text(game.title).font(.display(26, .black))
+                    if let reason = game.endReason { Text(reason).font(.gn(.subheadline)).foregroundStyle(Theme.muted) }
                 }
                 .padding(.top, 8)
 
@@ -307,11 +389,17 @@ struct ResultsView: View {
                 VStack(alignment: .leading, spacing: 8) {
                     SectionLabel(text: "Standings")
                     if rows.isEmpty {
-                        Text("Results aren't available for this game.").font(.subheadline).foregroundStyle(Theme.muted)
+                        Text("Results aren't available for this game.").font(.gn(.subheadline)).foregroundStyle(Theme.muted)
                     }
                     ForEach(rows.filter { $0.place != nil }) { r in row(r) }
                 }
                 .panel()
+
+                Button("Done") { Task { await app.dismissCurrent() } }
+                    .buttonStyle(.cta)
+                Text("Clears this game from your Game tab.")
+                    .font(.gn(.caption)).foregroundStyle(Theme.muted)
+                    .frame(maxWidth: .infinity)
             }
             .padding(.horizontal, 20)
             .padding(.bottom, 32)
@@ -323,9 +411,9 @@ struct ResultsView: View {
         VStack(alignment: .leading, spacing: 6) {
             SectionLabel(text: "You")
             Text(r.place.map { (r.shared ? "Tied " : "") + Ordinal.string($0) } ?? "Hider")
-                .font(.system(size: 44, weight: .black).width(.expanded))
+                .font(.display(44, .black))
                 .foregroundStyle(Theme.neon)
-            Text(detail(r)).font(.subheadline).foregroundStyle(Theme.muted)
+            Text(detail(r)).font(.gn(.subheadline)).foregroundStyle(Theme.muted)
         }
         .padding(16)
         .frame(maxWidth: .infinity, alignment: .leading)
@@ -335,13 +423,13 @@ struct ResultsView: View {
     private func row(_ r: ResultRow) -> some View {
         HStack(spacing: 10) {
             Text(r.placeText)
-                .font(.system(.subheadline, design: .monospaced).weight(.bold))
+                .font(.gn(.subheadline, .bold).monospacedDigit())
                 .frame(width: 38, alignment: .leading)
                 .foregroundStyle(Theme.neon)
             Avatar(name: r.name, highlighted: r.userId == app.myUserId)
-            Text(r.name).font(.subheadline)
+            Text(r.name).font(.gn(.subheadline))
             Spacer()
-            Text(detail(r)).font(.caption).foregroundStyle(Theme.muted)
+            Text(detail(r)).font(.gn(.caption)).foregroundStyle(Theme.muted)
         }
     }
 
@@ -351,5 +439,35 @@ struct ResultsView: View {
         case "found": return r.foundAt.map { "Found at \($0.formatted(date: .omitted, time: .shortened))" } ?? "Found"
         default: return r.bestDistanceM.map { "Closest: \(Int($0.rounded())) m" } ?? "No valid distance"
         }
+    }
+}
+
+/// How the map is tinted under Game Nite's overlays.
+/// Debug builds can preview treatments with the launch argument `-mapTreatment tint|dim|plain`.
+enum MapTreatment: String {
+    case plain, tint, dim
+
+    static var current: MapTreatment {
+        #if DEBUG
+        let args = ProcessInfo.processInfo.arguments
+        if let i = args.firstIndex(of: "-mapTreatment"), i + 1 < args.count,
+           let t = MapTreatment(rawValue: args[i + 1]) { return t }
+        #endif
+        return .tint
+    }
+}
+
+struct MapTreatmentLayer: View {
+    var body: some View {
+        Group {
+            switch MapTreatment.current {
+            case .plain: Color.clear
+            case .tint: Theme.neon.opacity(0.10)
+            case .dim:
+                LinearGradient(colors: [Theme.bg.opacity(0.55), Theme.bg.opacity(0.25), Theme.bg.opacity(0.55)],
+                               startPoint: .top, endPoint: .bottom)
+            }
+        }
+        .allowsHitTesting(false)
     }
 }

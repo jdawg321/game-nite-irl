@@ -7,6 +7,7 @@ struct OrganizeView: View {
     @Environment(AppState.self) private var app
     @State private var path: [UUID] = []
     @State private var creating = false
+    @State private var deleting: Game?
 
     private var store: OrganizerStore { app.organizer }
 
@@ -17,7 +18,7 @@ struct OrganizeView: View {
                     VStack(alignment: .leading, spacing: 4) {
                         SectionLabel(text: "Organizer")
                         Text("Your games")
-                            .font(.system(size: 30, weight: .black).width(.expanded))
+                            .font(.display(30, .black))
                     }
                     .padding(.top, 8)
 
@@ -26,12 +27,21 @@ struct OrganizeView: View {
 
                     if store.games.isEmpty {
                         Text("No games yet. Create one to get a join code and QR.")
-                            .font(.subheadline).foregroundStyle(Theme.muted)
+                            .font(.gn(.subheadline)).foregroundStyle(Theme.muted)
                             .panel()
                     }
                     ForEach(store.games) { game in
                         NavigationLink(value: game.id) { OrganizerGameRow(game: game) }
                             .buttonStyle(.plain)
+                            .contextMenu {
+                                if game.canDelete {
+                                    Button("Delete game", systemImage: "trash", role: .destructive) { deleting = game }
+                                }
+                            }
+                    }
+                    if store.games.contains(where: \.canDelete) {
+                        Text("Tip: press and hold a finished game to delete it.")
+                            .font(.gn(.caption)).foregroundStyle(Theme.muted)
                     }
                 }
                 .padding(.horizontal, 20)
@@ -49,6 +59,14 @@ struct OrganizeView: View {
                 }
             }
             .toolbar(.hidden, for: .navigationBar)
+            .confirmationDialog("Delete \(deleting?.title ?? "game")?", isPresented: Binding(
+                get: { deleting != nil }, set: { if !$0 { deleting = nil } }), titleVisibility: .visible) {
+                Button("Delete game", role: .destructive) {
+                    if let g = deleting, let me = app.myUserId { Task { await store.delete(g, organizerId: me) } }
+                }
+            } message: {
+                Text("This removes the game, its players, results and log for everyone. It can't be undone.")
+            }
         }
         .task { await reload() }
     }
@@ -64,13 +82,13 @@ struct OrganizerGameRow: View {
     var body: some View {
         HStack(spacing: 12) {
             VStack(alignment: .leading, spacing: 4) {
-                Text(game.title).font(.headline).foregroundStyle(Theme.ink)
+                Text(game.title).font(.gn(.headline)).foregroundStyle(Theme.ink)
                 Text("\(game.joinCode) · \(game.whenText)")
-                    .font(.system(.footnote, design: .monospaced)).foregroundStyle(Theme.muted)
+                    .font(.gn(.footnote).monospacedDigit()).foregroundStyle(Theme.muted)
             }
             Spacer()
             Pill(text: game.status.label, tint: game.status.tint)
-            Image(systemName: "chevron.right").font(.footnote.weight(.bold)).foregroundStyle(Theme.muted)
+            Image(systemName: "chevron.right").font(.gn(.footnote, .bold)).foregroundStyle(Theme.muted)
         }
         .panel()
     }
@@ -108,6 +126,7 @@ struct OrganizerGameView: View {
     @State private var reviewReason = ""
     @State private var radius = 600
     @State private var areaBusy = false
+    @State private var confirmDelete = false
 
     enum Section: Hashable { case players, map, finds, rules, log }
 
@@ -162,6 +181,23 @@ struct OrganizerGameView: View {
         }
         .onChange(of: game?.config) { _, new in if let new { draft = new } }
         .onDisappear { Task { await store.close() } }
+        .toolbar {
+            if let game, game.canDelete {
+                ToolbarItem(placement: .topBarTrailing) {
+                    Button { confirmDelete = true } label: { Image(systemName: "trash") }
+                        .tint(Theme.crit)
+                        .accessibilityLabel("Delete game")
+                }
+            }
+        }
+        .confirmationDialog("Delete this game?", isPresented: $confirmDelete, titleVisibility: .visible) {
+            Button("Delete game", role: .destructive) {
+                guard let game, let me = app.myUserId else { return }
+                Task { if await store.delete(game, organizerId: me) { dismiss() } }
+            }
+        } message: {
+            Text("This removes the game, its players, results and log for everyone. It can't be undone.")
+        }
         .sheet(isPresented: $showQR) { if let game { InviteSheet(game: game) } }
         .confirmationDialog("Start the game now?", isPresented: $confirmStart, titleVisibility: .visible) {
             Button("Start game") { Task { await store.start() } }
@@ -228,19 +264,19 @@ struct OrganizerGameView: View {
                 VStack(alignment: .leading, spacing: 4) {
                     Pill(text: game.status.label, tint: game.status.tint)
                     Text(game.title)
-                        .font(.system(size: 22, weight: .black))
+                        .font(.display(22, .black))
                         .foregroundStyle(Theme.ink)
                     Text("\(game.whenText)\(game.locationName.isEmpty ? "" : " · \(game.locationName)")")
-                        .font(.footnote).foregroundStyle(Theme.muted)
+                        .font(.gn(.footnote)).foregroundStyle(Theme.muted)
                 }
                 Spacer(minLength: 0)
                 VStack(alignment: .trailing, spacing: 2) {
-                    Text("CODE").font(.system(size: 10, weight: .semibold)).tracking(0.8).foregroundStyle(Theme.muted)
+                    Text("CODE").font(.text(10, .semibold)).tracking(0.8).foregroundStyle(Theme.muted)
                     Text(game.joinCode)
-                        .font(.system(size: 18, weight: .bold, design: .monospaced))
+                        .font(.display(18, .bold).monospacedDigit())
                         .foregroundStyle(Theme.neon)
                     Button("Show QR") { showQR = true }
-                        .font(.footnote.weight(.semibold))
+                        .font(.gn(.footnote, .semibold))
                         .foregroundStyle(Theme.neon)
                 }
             }
@@ -267,7 +303,7 @@ struct OrganizerGameView: View {
         } icon: {
             Image(systemName: "eye.slash").foregroundStyle(Theme.neon)
         }
-        .font(.footnote)
+        .font(.gn(.footnote))
         .foregroundStyle(Theme.ink)
         .panel()
     }
@@ -281,23 +317,23 @@ struct OrganizerGameView: View {
             HStack {
                 Text("\(ready) ready · need \(game.config.minPlayers)")
                 Spacer()
-                Text("\(store.joined.count)/\(game.config.capacity)").font(.system(.footnote, design: .monospaced))
+                Text("\(store.joined.count)/\(game.config.capacity)").font(.gn(.footnote).monospacedDigit())
             }
-            .font(.footnote).foregroundStyle(Theme.muted)
+            .font(.gn(.footnote)).foregroundStyle(Theme.muted)
             .padding(.bottom, 6)
 
             if store.roster.isEmpty {
                 Text("Nobody has joined yet. Show the QR at the start point or share the code.")
-                    .font(.subheadline).foregroundStyle(Theme.muted)
+                    .font(.gn(.subheadline)).foregroundStyle(Theme.muted)
                     .padding(.vertical, 12)
             }
             ForEach(store.roster) { p in
                 HStack(spacing: 10) {
                     Avatar(name: p.name, highlighted: p.userId == app.myUserId)
                     VStack(alignment: .leading, spacing: 2) {
-                        Text(p.userId == app.myUserId ? "\(p.name) (you)" : p.name).font(.subheadline)
+                        Text(p.userId == app.myUserId ? "\(p.name) (you)" : p.name).font(.gn(.subheadline))
                         if p.status != .joined {
-                            Text(p.status == .removed ? "Removed" : "Left").font(.caption).foregroundStyle(Theme.muted)
+                            Text(p.status == .removed ? "Removed" : "Left").font(.gn(.caption)).foregroundStyle(Theme.muted)
                         }
                     }
                     Spacer()
@@ -330,7 +366,7 @@ struct OrganizerGameView: View {
             Button(role == .hider ? "Hider ✓" : "Make hider") {
                 Task { await store.setHider(p, role != .hider) }
             }
-            .font(.caption.weight(.semibold))
+            .font(.gn(.caption, .semibold))
             .foregroundStyle(role == .hider ? Theme.ctaInk : Theme.neon)
             .padding(.horizontal, 8).padding(.vertical, 4)
             .background(role == .hider ? Theme.neon : Theme.neonSoft, in: Capsule())
@@ -349,12 +385,12 @@ struct OrganizerGameView: View {
         if playing && started {
             Label("You're playing this game, so the live map is hidden here. Use the Game tab to see what your role allows.",
                   systemImage: "eye.slash")
-                .font(.footnote).panel()
+                .font(.gn(.footnote)).panel()
         } else if game.status != .active {
             Text(game.status == .paused
                  ? "Locations are hidden while the game is paused."
                  : "The live map shows everyone once the game is running.")
-                .font(.footnote).foregroundStyle(Theme.muted).panel()
+                .font(.gn(.footnote)).foregroundStyle(Theme.muted).panel()
         } else {
             VStack(alignment: .leading, spacing: 8) {
                 OrganizerMap(game: game, positions: store.positions)
@@ -383,7 +419,7 @@ struct OrganizerGameView: View {
     private func legend(_ color: Color, _ text: String) -> some View {
         HStack(spacing: 5) {
             Circle().fill(color).frame(width: 9, height: 9)
-            Text(text).font(.caption).foregroundStyle(Theme.muted)
+            Text(text).font(.gn(.caption)).foregroundStyle(Theme.muted)
         }
     }
 
@@ -393,18 +429,18 @@ struct OrganizerGameView: View {
     private var findsSection: some View {
         if store.reviewQueue.isEmpty {
             Text("No finds need your review. Finds the GPS can't prove, or that the hiding group disputes, show up here.")
-                .font(.footnote).foregroundStyle(Theme.muted).panel()
+                .font(.gn(.footnote)).foregroundStyle(Theme.muted).panel()
         }
         ForEach(store.reviewQueue) { f in
             VStack(alignment: .leading, spacing: 8) {
                 HStack {
-                    Text(f.seekerName).font(.headline)
+                    Text(f.seekerName).font(.gn(.headline))
                     Spacer()
-                    Text(f.createdAt.formatted(date: .omitted, time: .shortened)).font(.caption).foregroundStyle(Theme.muted)
+                    Text(f.createdAt.formatted(date: .omitted, time: .shortened)).font(.gn(.caption)).foregroundStyle(Theme.muted)
                 }
-                Text(f.reason ?? "Needs review").font(.footnote).foregroundStyle(Theme.warn)
+                Text(f.reason ?? "Needs review").font(.gn(.footnote)).foregroundStyle(Theme.warn)
                 Text("GPS ±\(Int(f.accuracyM.rounded())) m" + (f.distanceM.map { " · \(Int($0.rounded())) m from the group" } ?? ""))
-                    .font(.caption).foregroundStyle(Theme.muted)
+                    .font(.gn(.caption)).foregroundStyle(Theme.muted)
                 HStack(spacing: 10) {
                     Button("Reject") { reviewing = (f, false) }.buttonStyle(SecondaryButtonStyle(tint: Theme.crit))
                     Button("Approve") { reviewing = (f, true) }.buttonStyle(.cta)
@@ -421,7 +457,7 @@ struct OrganizerGameView: View {
         return VStack(alignment: .leading, spacing: 12) {
             HStack {
                 Text(locked ? "Locked when the game started" : "Editable until the game starts")
-                    .font(.footnote).foregroundStyle(Theme.muted)
+                    .font(.gn(.footnote)).foregroundStyle(Theme.muted)
                 Spacer()
                 Pill(text: "v\(game.configVersion ?? 1)", tint: locked ? Theme.warn : Theme.muted)
             }
@@ -440,10 +476,10 @@ struct OrganizerGameView: View {
             SectionLabel(text: "Game area")
             if let lat = game.startLat, let lng = game.startLng {
                 Text("Start point set (\(String(format: "%.5f, %.5f", lat, lng))). Players more than \(game.boundaryM ?? 600) m away get an out-of-bounds warning.")
-                    .font(.footnote).foregroundStyle(Theme.muted)
+                    .font(.gn(.footnote)).foregroundStyle(Theme.muted)
             } else {
                 Text("No start point yet. Stand at the start point and tap below. Without one, out-of-bounds warnings are off.")
-                    .font(.footnote).foregroundStyle(Theme.warn)
+                    .font(.gn(.footnote)).foregroundStyle(Theme.warn)
             }
             if !locked {
                 Stepper("Boundary: \(radius) m from start", value: $radius, in: 100...3000, step: 50)
@@ -471,18 +507,18 @@ struct OrganizerGameView: View {
     private var logSection: some View {
         VStack(alignment: .leading, spacing: 0) {
             if store.audit.isEmpty {
-                Text("No actions yet.").font(.subheadline).foregroundStyle(Theme.muted).padding(.vertical, 12)
+                Text("No actions yet.").font(.gn(.subheadline)).foregroundStyle(Theme.muted).padding(.vertical, 12)
             }
             ForEach(store.audit) { entry in
                 VStack(alignment: .leading, spacing: 2) {
                     HStack {
-                        Text(entry.title).font(.subheadline.weight(.semibold))
+                        Text(entry.title).font(.gn(.subheadline, .semibold))
                         Spacer()
                         Text(entry.at.formatted(date: .omitted, time: .shortened))
-                            .font(.caption).foregroundStyle(Theme.muted)
+                            .font(.gn(.caption)).foregroundStyle(Theme.muted)
                     }
                     if let reason = entry.reason {
-                        Text(reason).font(.footnote).foregroundStyle(Theme.muted)
+                        Text(reason).font(.gn(.footnote)).foregroundStyle(Theme.muted)
                     }
                 }
                 .padding(.vertical, 8)
@@ -495,6 +531,14 @@ struct OrganizerGameView: View {
 
     @ViewBuilder
     private func actionBar(_ game: Game) -> some View {
+        if game.status.isOver {
+            Button("Delete game") { confirmDelete = true }
+                .buttonStyle(SecondaryButtonStyle(tint: Theme.crit))
+                .padding(.horizontal, 20)
+                .padding(.vertical, 12)
+                .background(Theme.surface)
+                .overlay(alignment: .top) { Rectangle().fill(Theme.line).frame(height: 1) }
+        }
         if !game.status.isOver {
             HStack(spacing: 10) {
                 Button("Terminate") { terminating = true }
@@ -538,7 +582,7 @@ struct StateStrip: View {
         HStack(spacing: 3) {
             ForEach(shown + (status == .terminated ? [.terminated] : []), id: \.self) { s in
                 Text(s.rawValue)
-                    .font(.system(size: 9, weight: .bold))
+                    .font(.text(9, .bold))
                     .lineLimit(1)
                     .minimumScaleFactor(0.7)
                     .padding(.horizontal, 5).padding(.vertical, 3)
@@ -697,8 +741,14 @@ struct OrganizerMap: View {
     let game: Game
     let positions: [VisiblePosition]
 
+    private var initial: MapCameraPosition {
+        guard let lat = game.startLat, let lng = game.startLng else { return .automatic }
+        return .camera(MapCamera(centerCoordinate: .init(latitude: lat, longitude: lng),
+                                 distance: Double(game.boundaryM ?? 600) * 3, heading: 20, pitch: 55))
+    }
+
     var body: some View {
-        Map(initialPosition: .automatic) {
+        Map(initialPosition: initial) {
             if let lat = game.startLat, let lng = game.startLng {
                 MapCircle(center: .init(latitude: lat, longitude: lng), radius: CLLocationDistance(game.boundaryM ?? 600))
                     .foregroundStyle(Theme.neon.opacity(0.05))
@@ -710,6 +760,12 @@ struct OrganizerMap: View {
                 }
             }
         }
-        .mapStyle(.standard(elevation: .flat, emphasis: .muted, pointsOfInterest: .excludingAll))
+        .mapStyle(.standard(elevation: .realistic, emphasis: .muted, pointsOfInterest: .excludingAll))
+        .overlay { MapTreatmentLayer() }
     }
+}
+
+extension Game {
+    /// Organizers can delete a game unless it's live.
+    var canDelete: Bool { [.draft, .lobby, .finished, .terminated].contains(status) }
 }

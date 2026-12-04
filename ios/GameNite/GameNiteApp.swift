@@ -9,14 +9,28 @@ struct GameNiteApp: App {
         let tab = UITabBarAppearance()
         tab.configureWithOpaqueBackground()
         tab.backgroundColor = UIColor(Theme.surface)
+        let tabFont = GNType.uiFont(.text, size: 11, weight: .semibold)
+        for layout in [tab.stackedLayoutAppearance, tab.inlineLayoutAppearance, tab.compactInlineLayoutAppearance] {
+            layout.normal.titleTextAttributes = [.font: tabFont]
+            layout.selected.titleTextAttributes = [.font: tabFont]
+        }
         UITabBar.appearance().standardAppearance = tab
         UITabBar.appearance().scrollEdgeAppearance = tab
+
+        let nav = UINavigationBarAppearance()
+        nav.configureWithTransparentBackground()
+        nav.titleTextAttributes = [.font: GNType.uiFont(.display, size: 17, weight: .bold), .foregroundColor: UIColor(Theme.ink)]
+        nav.largeTitleTextAttributes = [.font: GNType.uiFont(.display, size: 32, weight: .heavy), .foregroundColor: UIColor(Theme.ink)]
+        UINavigationBar.appearance().standardAppearance = nav
+        UINavigationBar.appearance().scrollEdgeAppearance = nav
+        UIBarButtonItem.appearance().setTitleTextAttributes([.font: GNType.uiFont(.text, size: 17, weight: .semibold)], for: .normal)
     }
 
     var body: some Scene {
         WindowGroup {
             RootView()
                 .environment(app)
+                .font(.gn(.body))
                 .tint(Theme.neon)
                 .preferredColorScheme(.dark)
                 .task { await app.start() }

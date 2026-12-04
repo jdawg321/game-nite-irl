@@ -372,3 +372,61 @@ enum Ordinal {
         return "\(n)\(suffix)"
     }
 }
+
+// MARK: - Game phase (from timestamps, never from a missed status update)
+
+/// Where a started game is right now, worked out from its start / seek / end
+/// times so every phone shows the same countdown even if a status update is missed.
+enum GamePhase: Equatable {
+    /// The 10 s countdown right after the organizer taps Start.
+    case getReady(until: Date)
+    /// Hiders hide; seekers wait at the start point.
+    case headStart(until: Date, from: Date)
+    /// Seekers are looking.
+    case seeking(until: Date)
+    case paused
+    /// Time's up; the server is wrapping the game up.
+    case ending
+    case notStarted
+
+    static let countdownSeconds: TimeInterval = 10
+
+    static func at(_ now: Date, game: Game) -> GamePhase {
+        if game.status == .paused { return .paused }
+        guard let started = game.startedAt else { return .notStarted }
+        let ready = started.addingTimeInterval(countdownSeconds)
+        if now < ready { return .getReady(until: ready) }
+        if let seek = game.seekStartsAt, now < seek { return .headStart(until: seek, from: ready) }
+        if let end = game.endsAt, now < end { return .seeking(until: end) }
+        return .ending
+    }
+
+    var isBeforeSeeking: Bool {
+        switch self {
+        case .getReady, .headStart: true
+        default: false
+        }
+    }
+
+    /// 0…1 progress through the current countdown (for the progress bar).
+    func progress(at now: Date) -> Double {
+        switch self {
+        case .getReady(let until):
+            return 1 - max(0, min(1, until.timeIntervalSince(now) / Self.countdownSeconds))
+        case .headStart(let until, let from):
+            let total = until.timeIntervalSince(from)
+            guard total > 0 else { return 1 }
+            return max(0, min(1, now.timeIntervalSince(from) / total))
+        default:
+            return 0
+        }
+    }
+
+    var target: Date? {
+        switch self {
+        case .getReady(let d), .seeking(let d): d
+        case .headStart(let d, _): d
+        default: nil
+        }
+    }
+}

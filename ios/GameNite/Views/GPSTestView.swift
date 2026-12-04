@@ -15,14 +15,14 @@ struct GPSTestView: View {
         ScrollView {
             VStack(alignment: .leading, spacing: 16) {
                 Text("Walk around with the phone locked or in another app. Game Nite records a GPS reading about every \(Int(LocationService.sampleInterval)) seconds, the same way it will during a game.")
-                    .font(.subheadline).foregroundStyle(Theme.muted)
+                    .font(.gn(.subheadline)).foregroundStyle(Theme.muted)
 
                 if location.isDenied {
                     Label("Location is off for Game Nite. Turn it on in Settings → Game Nite → Location.", systemImage: "location.slash")
-                        .font(.footnote).foregroundStyle(Theme.warn).panel()
+                        .font(.gn(.footnote)).foregroundStyle(Theme.warn).panel()
                 } else if gameRunning {
                     Label("You're in a live game, so the test is unavailable.", systemImage: "exclamationmark.triangle")
-                        .font(.footnote).foregroundStyle(Theme.warn).panel()
+                        .font(.gn(.footnote)).foregroundStyle(Theme.warn).panel()
                 }
 
                 if log.running {
@@ -44,7 +44,7 @@ struct GPSTestView: View {
 
                 if !log.samples.isEmpty {
                     VStack(alignment: .leading, spacing: 0) {
-                        Text("Latest readings").font(.headline).padding(.bottom, 6)
+                        Text("Latest readings").font(.gn(.headline)).padding(.bottom, 6)
                         ForEach(log.samples.suffix(12).reversed(), id: \.sample.recordedAt) { row in
                             HStack {
                                 Text(row.sample.recordedAt.formatted(date: .omitted, time: .standard))
@@ -55,7 +55,7 @@ struct GPSTestView: View {
                                     .foregroundStyle(row.gap.map { $0 > 60 ? Theme.crit : Theme.muted } ?? Theme.muted)
                                     .frame(width: 64, alignment: .trailing)
                             }
-                            .font(.system(.footnote, design: .monospaced))
+                            .font(.gn(.footnote).monospacedDigit())
                             .padding(.vertical, 5)
                             Divider().overlay(Theme.surface2)
                         }
@@ -78,8 +78,8 @@ struct GPSTestView: View {
 
     private func stat(_ value: String, _ label: String) -> some View {
         VStack(alignment: .leading, spacing: 2) {
-            Text(value).font(.system(size: 22, weight: .black, design: .rounded)).foregroundStyle(Theme.neon)
-            Text(label).font(.footnote).foregroundStyle(Theme.muted)
+            Text(value).font(.display(22, .black)).foregroundStyle(Theme.neon)
+            Text(label).font(.gn(.footnote)).foregroundStyle(Theme.muted)
         }
         .panel()
     }

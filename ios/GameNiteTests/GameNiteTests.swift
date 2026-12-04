@@ -177,3 +177,84 @@ struct GPSTestLogTests {
         #expect(log.withinLimitText == "–")
     }
 }
+
+// MARK: - Countdown phases (from timestamps)
+
+struct GamePhaseTests {
+    private func game(status: GameStatus, started: Date?, seek: Date?, end: Date?) -> Game {
+        Game(id: UUID(), title: "Test", kind: "instant", startsAt: nil, locationName: "", joinCode: "GN-TEST",
+             status: status, config: GameConfig(), startedAt: started, seekStartsAt: seek, endsAt: end)
+    }
+
+    private let t0 = Date(timeIntervalSince1970: 1_800_000_000)
+
+    @Test func countdownThenHeadStartThenSeeking() {
+        // Started at t0, seekers released at t0 + 10 s + 3 min, game ends 20 min later.
+        let seek = t0.addingTimeInterval(190)
+        let end = seek.addingTimeInterval(1200)
+        let g = game(status: .preparing, started: t0, seek: seek, end: end)
+        #expect(GamePhase.at(t0.addingTimeInterval(4), game: g) == .getReady(until: t0.addingTimeInterval(10)))
+        #expect(GamePhase.at(t0.addingTimeInterval(60), game: g) == .headStart(until: seek, from: t0.addingTimeInterval(10)))
+        #expect(GamePhase.at(seek.addingTimeInterval(1), game: g) == .seeking(until: end))
+        #expect(GamePhase.at(end.addingTimeInterval(1), game: g) == .ending)
+    }
+
+    @Test func statusLabelDoesNotDelayTheCountdown() {
+        // The bug from the field test: the phone still thinks the game is in the LOBBY,
+        // but it has a start time. The countdown must run anyway.
+        let seek = t0.addingTimeInterval(190)
+        let g = game(status: .lobby, started: t0, seek: seek, end: seek.addingTimeInterval(1200))
+        #expect(GamePhase.at(t0.addingTimeInterval(30), game: g).isBeforeSeeking)
+    }
+
+    @Test func pausedAndNotStarted() {
+        #expect(GamePhase.at(t0, game: game(status: .paused, started: t0, seek: nil, end: nil)) == .paused)
+        #expect(GamePhase.at(t0, game: game(status: .lobby, started: nil, seek: nil, end: nil)) == .notStarted)
+    }
+
+    @Test func progressBar() {
+        let from = t0, until = t0.addingTimeInterval(100)
+        let p = GamePhase.headStart(until: until, from: from)
+        #expect(p.progress(at: t0) == 0)
+        #expect(abs(p.progress(at: t0.addingTimeInterval(25)) - 0.25) < 0.001)
+        #expect(p.progress(at: t0.addingTimeInterval(500)) == 1)
+    }
+}
+
+// MARK: - "Here" rule
+
+struct HereCheckTests {
+    @Test(arguments: [
+        (50.0, 5.0, true),     // well inside
+        (100.0, 0.0, true),    // exactly at the limit
+        (120.0, 25.0, true),   // GPS uncertainty allowance
+        (140.0, 80.0, false),  // allowance capped at 30 m
+        (300.0, 5.0, false),
+    ])
+    func rule(distance: Double, accuracy: Double, expected: Bool) {
+        #expect(HereCheck.isHere(distance: distance, accuracy: accuracy) == expected)
+    }
+
+    @Test func describesDistance() {
+        #expect(HereCheck.describe(343) == "340 m")
+        #expect(HereCheck.describe(1530) == "1.5 km")
+    }
+
+    @Test func noStartPointMeansNoCheck() {
+        let g = Game(id: UUID(), title: "Test", kind: "instant", startsAt: nil, locationName: "", joinCode: "GN-TEST",
+                     status: .lobby, config: GameConfig())
+        let fix = LocationSample(latitude: 40, longitude: -111, accuracy: 5, recordedAt: .now)
+        #expect(HereCheck.distanceToStart(fix, g) == nil)
+    }
+}
+
+// MARK: - Fonts
+
+struct TypographyTests {
+    @Test func bundledFontsLoad() {
+        #expect(GNType.isAvailable(.display), "Sora should be bundled")
+        #expect(GNType.isAvailable(.text), "Manrope should be bundled")
+        #expect(GNType.uiFont(.display, size: 20, weight: .heavy).familyName == "Sora")
+        #expect(GNType.uiFont(.text, size: 15, weight: .regular).familyName == "Manrope")
+    }
+}

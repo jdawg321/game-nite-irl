@@ -42,8 +42,28 @@ do $$ declare i int; c text; begin
   for i in 2..5 loop perform pg_temp.as_user(i); perform public.join_game(c); end loop;
 end $$;
 
+-- "Here": refused 700 m away, accepted at the start point.
+select pg_temp.as_user(2);
+do $$ begin
+  perform public.set_ready((select v from ids where k='g'), true, 40.2400, -111.6585, 5);
+  insert into out(check_name, result) values ('here: 700 m from the start is refused', 'FAIL');
+exception when others then
+  insert into out(check_name, result) values ('here: 700 m from the start is refused',
+    case when sqlerrm like 'You''re about%' then 'PASS' else 'FAIL: ' || sqlerrm end);
+end $$;
+select public.set_ready((select v from ids where k='g'), true, 40.2339, -111.6585, 5);
+select pg_temp.ok('here: at the start point marks you ready',
+  (select ready from public.game_players where game_id = (select v from ids where k='g')
+     and user_id = '00000000-0000-0000-0000-000000000002'));
+
 select pg_temp.as_user(1);
 select public.start_game((select v from ids where k='g'));
+do $$ begin
+  perform public.delete_game((select v from ids where k='g'));
+  insert into out(check_name, result) values ('delete: refused while the game is live', 'FAIL');
+exception when others then
+  insert into out(check_name, result) values ('delete: refused while the game is live', 'PASS');
+end $$;
 select pg_temp.ok('start: game is PREPARING with a timeline',
   (select status = 'PREPARING' and seek_starts_at > now() and ends_at > seek_starts_at from public.games where id = (select v from ids where k='g')));
 
@@ -141,6 +161,18 @@ reset role;
 select pg_temp.ok('privacy: raw samples deleted for players without replay consent',
   not exists(select 1 from public.location_samples s join public.profiles p on p.id = s.user_id
               where s.game_id = (select v from ids where k='g') and not p.replay_consent));
+set local role authenticated;
+
+-- Deleting the finished game removes everything that belonged to it.
+select pg_temp.as_user(1);
+select public.delete_game((select v from ids where k='g'));
+reset role;
+select pg_temp.ok('delete: finished game and all its rows are gone',
+  not exists(select 1 from public.games where id = (select v from ids where k='g'))
+  and not exists(select 1 from public.game_players where game_id = (select v from ids where k='g'))
+  and not exists(select 1 from public.finds where game_id = (select v from ids where k='g'))
+  and not exists(select 1 from public.audit_log where game_id = (select v from ids where k='g'))
+  and not exists(select 1 from public.location_samples where game_id = (select v from ids where k='g')));
 set local role authenticated;
 
 -- Account deletion removes the user and their data.

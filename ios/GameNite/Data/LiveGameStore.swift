@@ -82,7 +82,7 @@ final class LiveGameStore {
         pollTask = Task { [weak self] in
             while !Task.isCancelled {
                 await self?.refresh(gid)
-                try? await Task.sleep(for: .seconds(10))
+                try? await Task.sleep(for: .seconds(5))
             }
         }
     }

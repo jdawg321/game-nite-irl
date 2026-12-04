@@ -188,6 +188,23 @@ final class OrganizerStore {
         } catch { report(error) }
     }
 
+    /// Deletes a game that isn't live (not started, finished or stopped). Players,
+    /// roles, locations, finds and the log go with it.
+    func delete(_ game: Game, organizerId: UUID) async -> Bool {
+        busy = true
+        defer { busy = false }
+        do {
+            if !demo { try await supabase.rpc("delete_game", params: GameParam(gid: game.id)).execute() }
+            games.removeAll { $0.id == game.id }
+            if selected?.id == game.id { await close() }
+            if !demo { await loadGames(organizerId: organizerId) }
+            return true
+        } catch {
+            report(error)
+            return false
+        }
+    }
+
     func joinAsPlayer() async -> Bool {
         guard let g = selected else { return false }
         return await run {

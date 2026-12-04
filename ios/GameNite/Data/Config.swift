@@ -8,7 +8,7 @@ enum AppConfig {
 
     /// Must be a public URL before public TestFlight (App Store Connect asks for it).
     /// The page itself lives in the repo at web-legal/privacy.html.
-    static let privacyURL = URL(string: "https://jdawg321.github.io/game-nite-irl/privacy.html")!
+    static let privacyURL = URL(string: "https://jdawg321.github.io/game-nite-irl/web-legal/privacy.html")!
 
     /// Email-code sign-in needs a custom email sender (Supabase only allows editing the
     /// email template to include the code once custom SMTP is set up). Apple-only until then.

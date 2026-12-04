@@ -20,26 +20,26 @@ struct EventDetailView: View {
                     VStack(alignment: .leading, spacing: 6) {
                         Pill(text: game.status.label, tint: game.status == .lobby ? Theme.ok : Theme.muted)
                         Text(game.title)
-                            .font(.system(size: 28, weight: .black).width(.expanded))
+                            .font(.display(28, .black))
                         Label(game.whenText, systemImage: "calendar")
                         Label(game.locationName.isEmpty ? "Location TBA" : game.locationName, systemImage: "mappin.and.ellipse")
                         Label("Code \(game.joinCode)", systemImage: "number")
-                            .font(.system(.subheadline, design: .monospaced))
+                            .font(.gn(.subheadline).monospacedDigit())
                     }
-                    .font(.subheadline)
+                    .font(.gn(.subheadline))
                     .foregroundStyle(Theme.ink)
 
                     VStack(alignment: .leading, spacing: 10) {
-                        Text("How this game works").font(.headline)
+                        Text("How this game works").font(.gn(.headline))
                         RulesSummary(config: game.config)
                     }
                     .panel()
 
                     VStack(alignment: .leading, spacing: 10) {
-                        Text("Safety rules").font(.headline)
+                        Text("Safety rules").font(.gn(.headline))
                         ForEach(SafetyRules.all, id: \.self) { rule in
                             Label(rule, systemImage: "checkmark.shield")
-                                .font(.subheadline)
+                                .font(.gn(.subheadline))
                                 .labelStyle(RuleLabelStyle())
                         }
                     }
@@ -55,7 +55,7 @@ struct EventDetailView: View {
                             .buttonStyle(.cta)
                     } else if inOtherGame {
                         Text("Leave your current game before joining another.")
-                            .font(.footnote).foregroundStyle(Theme.muted)
+                            .font(.gn(.footnote)).foregroundStyle(Theme.muted)
                     } else if game.status.isJoinable {
                         Button(busy ? "Joining…" : "Join game") {
                             Task {
@@ -68,7 +68,7 @@ struct EventDetailView: View {
                         .disabled(busy)
                     } else {
                         Text("This game has already started.")
-                            .font(.footnote).foregroundStyle(Theme.muted)
+                            .font(.gn(.footnote)).foregroundStyle(Theme.muted)
                     }
                 }
                 .padding(.horizontal, 20)
@@ -94,7 +94,7 @@ struct RulesSummary: View {
             row("A find counts", "GPS within \(config.threshold) m + a hider confirms")
             row("Players", "\(config.minPlayers)–\(config.capacity)")
         }
-        .font(.subheadline)
+        .font(.gn(.subheadline))
     }
 
     private func row(_ k: String, _ v: String) -> some View {

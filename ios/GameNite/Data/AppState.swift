@@ -94,6 +94,7 @@ final class AppState {
         roster = []
         myRole = nil
         organizer.reset()
+        stopPolling()
         phase = .signedOut
         Task {
             await stopListening()
@@ -202,15 +203,20 @@ final class AppState {
                 .limit(5)
                 .execute().value
             let cutoff = Date().addingTimeInterval(-12 * 3600)
-            let pick = rows.first { !$0.game.status.isOver || ($0.game.endedAt ?? .distantPast) > cutoff }
+            let pick = rows.first {
+                !dismissed.contains($0.game.id)
+                    && (!$0.game.status.isOver || ($0.game.endedAt ?? .distantPast) > cutoff)
+            }
             if pick?.game.id != current?.id { await stopGameListening() }
             current = pick?.game
             if let game = current {
                 await loadRoster(game.id)
-                await listen(to: game.id)
+                if !Self.realtimeDisabled { await listen(to: game.id) }
+                startPolling(game.id)
             } else {
                 roster = []
                 myRole = nil
+                stopPolling()
             }
             await syncLive()
         } catch { report(error) }
@@ -269,9 +275,20 @@ final class AppState {
         await loadGames()
     }
 
-    func setReady(_ ready: Bool) async {
+    struct ReadyParams: Encodable {
+        let gid: UUID
+        let is_ready: Bool
+        var lat: Double? = nil
+        var lng: Double? = nil
+        var accuracy_m: Double? = nil
+    }
+
+    /// Ready up ("Here"). The server re-checks the reading against the start point.
+    func setReady(_ ready: Bool, fix: LocationSample? = nil) async {
         guard let game = current else { return }
-        await call("set_ready", GameFlag(gid: game.id, is_ready: ready))
+        await call("set_ready", ReadyParams(gid: game.id, is_ready: ready,
+                                            lat: fix?.latitude, lng: fix?.longitude, accuracy_m: fix?.accuracy))
+        await loadRoster(game.id)
     }
 
     func setVolunteer(_ on: Bool) async {
@@ -307,6 +324,13 @@ final class AppState {
             gpsTest.end()
         }
         await live.sync(game: current, isMember: me?.status == .joined)
+        if let g = current {
+            if let seek = g.seekStartsAt, g.status != .paused, !g.status.isOver, me?.status == .joined {
+                await Notifier.scheduleRelease(gameId: g.id, at: seek, hiding: myRole == .hider)
+            } else {
+                Notifier.cancelRelease(gameId: g.id)
+            }
+        }
     }
 
     // MARK: Live updates
@@ -336,15 +360,76 @@ final class AppState {
         ]
     }
 
-    private func reloadCurrentGame(_ gameId: UUID) async {
+    private func reloadCurrentGame(_ gameId: UUID, quiet: Bool = false) async {
         do {
             let g: Game = try await supabase.from("games").select().eq("id", value: gameId).single().execute().value
             if current?.id == gameId {
+                let changed = current != g
                 current = g
-                await syncLive()
+                if changed { await syncLive() }
             }
             if let i = games.firstIndex(where: { $0.id == gameId }) { games[i] = g }
-        } catch { report(error) }
+        } catch {
+            if !quiet { report(error) }
+        }
+    }
+
+    // MARK: Backup polling
+    // Realtime can miss a message (locked phone, weak signal). So the current game
+    // is also re-read every 5 s: a phone can never sit on the lobby after Start.
+
+    private var pollTask: Task<Void, Never>?
+    private var pollingGameId: UUID?
+
+    private func startPolling(_ gameId: UUID) {
+        guard pollingGameId != gameId else { return }
+        stopPolling()
+        pollingGameId = gameId
+        pollTask = Task { [weak self] in
+            while !Task.isCancelled {
+                try? await Task.sleep(for: .seconds(5))
+                guard let self, !Task.isCancelled, self.current?.id == gameId else { return }
+                if self.current?.status.isOver == true { continue }
+                await self.reloadCurrentGame(gameId, quiet: true)
+                if self.current?.status.isJoinable == true { await self.loadRoster(gameId) }
+            }
+        }
+    }
+
+    private func stopPolling() {
+        pollTask?.cancel()
+        pollTask = nil
+        pollingGameId = nil
+    }
+
+    /// Debug-only: `-noRealtime` turns off live updates to prove polling alone keeps phones in sync.
+    static var realtimeDisabled: Bool {
+        #if DEBUG
+        ProcessInfo.processInfo.arguments.contains("-noRealtime")
+        #else
+        false
+        #endif
+    }
+
+    // MARK: Finished games
+
+    private static let dismissedKey = "dismissedGameIDs"
+    /// Finished games the player tapped Done on; they stop showing on the Game tab.
+    private(set) var dismissed: Set<UUID> = Set(
+        (UserDefaults.standard.stringArray(forKey: AppState.dismissedKey) ?? []).compactMap(UUID.init(uuidString:)))
+
+    func dismissCurrent() async {
+        guard let game = current else { return }
+        dismissed.insert(game.id)
+        UserDefaults.standard.set(dismissed.map(\.uuidString), forKey: Self.dismissedKey)
+        await stopGameListening()
+        stopPolling()
+        current = nil
+        roster = []
+        myRole = nil
+        await live.stop()
+        await loadCurrent()
+        selectedTab = .events
     }
 
     private func listenToList() async {
@@ -420,7 +505,44 @@ final class AppState {
         phase = .ready
         selectedTab = .organize
 
-        if ProcessInfo.processInfo.arguments.contains("-demoLive") {
+        let args = ProcessInfo.processInfo.arguments
+        if args.contains("-demoLobby") {
+            var lobby = game
+            lobby.startLat = 40.2338; lobby.startLng = -111.6585
+            current = lobby
+            roster[0].ready = false
+            selectedTab = .game
+        }
+        if args.contains("-demoCountdown") {
+            var g = game
+            g.status = .preparing
+            g.startLat = 40.2338; g.startLng = -111.6585; g.boundaryM = 500
+            g.startedAt = .now.addingTimeInterval(-29)
+            g.seekStartsAt = .now.addingTimeInterval(161)
+            g.endsAt = g.seekStartsAt!.addingTimeInterval(20 * 60)
+            current = g
+            let hider = args.contains("-demoHider")
+            myRole = hider ? .hider : .seeker
+            self.live.clue = Clue(mode: hider ? "hiding" : "head_start")
+            selectedTab = .game
+        }
+        if args.contains("-demoResults") {
+            var g = game
+            g.status = .finished
+            g.endReason = "Everyone found the hiding group"
+            current = g
+            let ids = roster.map(\.userId)
+            self.live.results = [
+                ResultRow(userId: ids[1], displayName: "Lucas", category: "hider", place: nil, shared: false, foundAt: nil, bestDistanceM: nil),
+                ResultRow(userId: ids[0], displayName: "Jordan", category: "found", place: 1, shared: false, foundAt: .now.addingTimeInterval(-600), bestDistanceM: nil),
+                ResultRow(userId: ids[2], displayName: "Maya", category: "found", place: 2, shared: false, foundAt: .now.addingTimeInterval(-420), bestDistanceM: nil),
+                ResultRow(userId: ids[3], displayName: "Theo", category: "unfinished", place: 3, shared: true, foundAt: nil, bestDistanceM: 31),
+                ResultRow(userId: ids[4], displayName: "Ava", category: "unfinished", place: 3, shared: true, foundAt: nil, bestDistanceM: 33),
+            ]
+            selectedTab = .game
+        }
+
+        if args.contains("-demoLive") {
             var live = game
             live.status = .active
             live.startLat = 40.2338; live.startLng = -111.6585; live.boundaryM = 500

@@ -28,7 +28,7 @@ struct SignInView: View {
 
                 if !AppConfig.isConfigured {
                     Text("This build isn't connected to a server yet.")
-                        .font(.footnote)
+                        .font(.gn(.footnote))
                         .foregroundStyle(Theme.warn)
                         .panel()
                 }
@@ -48,7 +48,7 @@ struct SignInView: View {
                 if AppConfig.emailSignInEnabled {
                 HStack {
                     Rectangle().fill(Theme.line).frame(height: 1)
-                    Text("or use email").font(.footnote).foregroundStyle(Theme.muted)
+                    Text("or use email").font(.gn(.footnote)).foregroundStyle(Theme.muted)
                     Rectangle().fill(Theme.line).frame(height: 1)
                 }
 
@@ -68,26 +68,26 @@ struct SignInView: View {
                             .disabled(busy || !email.contains("@") || !AppConfig.isConfigured)
                     } else {
                         Text("Enter the 6-digit code we sent to \(email).")
-                            .font(.subheadline)
+                            .font(.gn(.subheadline))
                             .foregroundStyle(Theme.muted)
                         TextField("", text: $code, prompt: Text("123456").foregroundStyle(Theme.muted))
                             .textContentType(.oneTimeCode)
                             .keyboardType(.numberPad)
-                            .font(.system(size: 22, weight: .semibold, design: .monospaced))
+                            .font(.display(22, .semibold).monospacedDigit())
                             .focused($focus, equals: .code)
                             .fieldStyle(focused: focus == .code)
                         Button("Sign in") { Task { await verify() } }
                             .buttonStyle(.cta)
                             .disabled(busy || code.count < 6)
                         Button("Use a different email") { codeSent = false; code = "" }
-                            .font(.footnote.weight(.semibold))
+                            .font(.gn(.footnote, .semibold))
                             .foregroundStyle(Theme.neon)
                     }
                 }
                 }
 
                 Text("Game Nite is for players 18 and older.")
-                    .font(.footnote)
+                    .font(.gn(.footnote))
                     .foregroundStyle(Theme.muted)
                     .onTapGesture { reviewerTaps += 1 }
 

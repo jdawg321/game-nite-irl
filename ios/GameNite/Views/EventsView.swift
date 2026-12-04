@@ -19,10 +19,10 @@ struct EventsView: View {
                 .padding(.top, 8)
 
                 VStack(alignment: .leading, spacing: 8) {
-                    Text("Have a game code?").font(.subheadline.weight(.semibold))
+                    Text("Have a game code?").font(.gn(.subheadline, .semibold))
                     HStack(spacing: 10) {
                         TextField("", text: $code, prompt: Text("GN-0000").foregroundStyle(Theme.muted))
-                            .font(.system(.body, design: .monospaced))
+                            .font(.gn(.body).monospacedDigit())
                             .textInputAutocapitalization(.characters)
                             .autocorrectionDisabled()
                             .focused($codeFocused)
@@ -34,13 +34,13 @@ struct EventsView: View {
                             .disabled(code.trimmingCharacters(in: .whitespaces).count < 4)
                     }
                     if let codeError {
-                        Text(codeError).font(.footnote).foregroundStyle(Theme.crit)
+                        Text(codeError).font(.gn(.footnote)).foregroundStyle(Theme.crit)
                     } else {
                         Button {
                             scanning = true
                         } label: {
                             Label("Scan the QR code at the start point", systemImage: "qrcode.viewfinder")
-                                .font(.footnote.weight(.semibold))
+                                .font(.gn(.footnote, .semibold))
                                 .foregroundStyle(Theme.neon)
                         }
                     }
@@ -48,9 +48,9 @@ struct EventsView: View {
 
                 if app.games.isEmpty {
                     VStack(alignment: .leading, spacing: 6) {
-                        Text("No games scheduled yet").font(.headline)
+                        Text("No games scheduled yet").font(.gn(.headline))
                         Text("When an organizer posts a game night, it shows up here.")
-                            .font(.subheadline).foregroundStyle(Theme.muted)
+                            .font(.gn(.subheadline)).foregroundStyle(Theme.muted)
                     }
                     .panel()
                 } else {
@@ -125,13 +125,13 @@ struct EventCard: View {
                     Pill(text: "Free")
                 }
                 Text(game.title)
-                    .font(.system(size: 21, weight: .heavy))
+                    .font(.display(21, .heavy))
                     .foregroundStyle(Theme.ink)
                 Text("\(game.whenText) · \(game.locationName.isEmpty ? "Location TBA" : game.locationName)")
-                    .font(.subheadline)
+                    .font(.gn(.subheadline))
                     .foregroundStyle(Theme.muted)
                 Text("Sardines · up to \(game.config.capacity) players · 18+")
-                    .font(.footnote)
+                    .font(.gn(.footnote))
                     .foregroundStyle(Theme.muted)
             }
             .padding(14)
@@ -171,9 +171,9 @@ struct ComingSoonCard: View {
         VStack(alignment: .leading, spacing: 6) {
             Pill(text: "Coming later")
             Text("Saturday Showdown")
-                .font(.system(size: 21, weight: .heavy))
+                .font(.display(21, .heavy))
             Text("Ticketed individual competition with 1st–3rd place prizes.")
-                .font(.subheadline)
+                .font(.gn(.subheadline))
                 .foregroundStyle(Theme.muted)
         }
         .opacity(0.6)
@@ -201,9 +201,9 @@ struct QRScannerSheet: View {
                             .font(.system(size: 40))
                             .foregroundStyle(Theme.neon)
                         Text("Scanning isn't available")
-                            .font(.headline)
+                            .font(.gn(.headline))
                         Text("Allow camera access for Game Nite in Settings, or type the game code instead.")
-                            .font(.subheadline)
+                            .font(.gn(.subheadline))
                             .foregroundStyle(Theme.muted)
                             .multilineTextAlignment(.center)
                     }

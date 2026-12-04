@@ -72,7 +72,7 @@ struct CTAButtonStyle: ButtonStyle {
 
     func makeBody(configuration: Configuration) -> some View {
         configuration.label
-            .font(.system(size: 16, weight: .bold))
+            .font(.display(17, .bold))
             .foregroundStyle(Theme.ctaInk)
             .padding(.vertical, 13)
             .padding(.horizontal, 18)
@@ -97,7 +97,7 @@ struct SecondaryButtonStyle: ButtonStyle {
 
     func makeBody(configuration: Configuration) -> some View {
         configuration.label
-            .font(.system(size: 15, weight: .semibold))
+            .font(.text(15, .semibold))
             .foregroundStyle(tint)
             .padding(.vertical, 12)
             .padding(.horizontal, 16)
@@ -162,7 +162,7 @@ struct Pill: View {
 
     var body: some View {
         Text(text.uppercased())
-            .font(.system(size: 11, weight: .bold))
+            .font(.text(11, .bold))
             .tracking(0.6)
             .foregroundStyle(filled ? Theme.ctaInk : tint)
             .padding(.horizontal, 8)
@@ -175,7 +175,7 @@ struct SectionLabel: View {
     let text: String
     var body: some View {
         Text(text.uppercased())
-            .font(.system(size: 11, weight: .semibold))
+            .font(.text(11, .semibold))
             .tracking(0.9)
             .foregroundStyle(Theme.muted)
     }
@@ -183,7 +183,7 @@ struct SectionLabel: View {
 
 // MARK: - Big block title
 
-/// "GAME / NITE" in heavy expanded capitals, each line sized to fill the width,
+/// "GAME / NITE" in heavy Sora capitals, each line sized to fill the width,
 /// filled with the moving gradient.
 struct MegaTitle: View {
     let lines: [String]
@@ -191,9 +191,12 @@ struct MegaTitle: View {
 
     private static let probeSize: CGFloat = 100
 
+    /// Tight tracking for a poster-like block, as a fraction of the font size.
+    private static let tracking: CGFloat = -0.03
+
     private func fontSize(for line: String) -> CGFloat {
-        let font = UIFont.systemFont(ofSize: Self.probeSize, weight: .black, width: .expanded)
-        let measured = (line as NSString).size(withAttributes: [.font: font]).width
+        let font = GNType.uiFont(.display, size: Self.probeSize, weight: .heavy)
+        let measured = (line as NSString).size(withAttributes: [.font: font, .kern: Self.tracking * Self.probeSize]).width
         guard measured > 0 else { return 60 }
         return floor(Self.probeSize * width / measured * 0.98)
     }
@@ -203,10 +206,11 @@ struct MegaTitle: View {
             ForEach(lines, id: \.self) { line in
                 let size = fontSize(for: line)
                 Text(line)
-                    .font(.system(size: size, weight: .black).width(.expanded))
+                    .font(Font(GNType.uiFont(.display, size: size, weight: .heavy)))
+                    .kerning(Self.tracking * size)
                     .lineLimit(1)
                     .fixedSize()
-                    .frame(height: size * 0.86)
+                    .frame(height: size * 0.8)
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)

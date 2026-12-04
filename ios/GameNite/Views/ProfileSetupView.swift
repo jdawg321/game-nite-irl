@@ -18,40 +18,40 @@ struct ProfileSetupView: View {
                 VStack(alignment: .leading, spacing: 6) {
                     SectionLabel(text: "Almost there")
                     Text("Set up your player")
-                        .font(.system(size: 30, weight: .black).width(.expanded))
+                        .font(.display(30, .black))
                         .foregroundStyle(Theme.ink)
                 }
                 .padding(.top, 24)
 
                 VStack(alignment: .leading, spacing: 8) {
-                    Text("Display name").font(.subheadline.weight(.semibold))
+                    Text("Display name").font(.gn(.subheadline, .semibold))
                     TextField("", text: $name, prompt: Text("What other players see").foregroundStyle(Theme.muted))
                         .textContentType(.nickname)
                         .focused($nameFocused)
                         .fieldStyle(focused: nameFocused)
                     Text("2–24 characters. Shown in lobbies and results.")
-                        .font(.footnote).foregroundStyle(Theme.muted)
+                        .font(.gn(.footnote)).foregroundStyle(Theme.muted)
                 }
 
                 Toggle(isOn: $isAdult) {
                     VStack(alignment: .leading, spacing: 2) {
-                        Text("I'm 18 or older").font(.body.weight(.semibold))
-                        Text("Game Nite events are for adults only.").font(.footnote).foregroundStyle(Theme.muted)
+                        Text("I'm 18 or older").font(.gn(.body, .semibold))
+                        Text("Game Nite events are for adults only.").font(.gn(.footnote)).foregroundStyle(Theme.muted)
                     }
                 }
                 .tint(Theme.neon)
                 .panel()
 
                 VStack(alignment: .leading, spacing: 10) {
-                    Text("Safety rules").font(.headline)
+                    Text("Safety rules").font(.gn(.headline))
                     ForEach(SafetyRules.all, id: \.self) { rule in
                         Label(rule, systemImage: "checkmark.shield")
-                            .font(.subheadline)
+                            .font(.gn(.subheadline))
                             .foregroundStyle(Theme.ink)
                             .labelStyle(RuleLabelStyle())
                     }
                     Toggle("I agree to follow these rules", isOn: $agreed)
-                        .font(.body.weight(.semibold))
+                        .font(.gn(.body, .semibold))
                         .tint(Theme.neon)
                         .padding(.top, 4)
                 }
@@ -59,9 +59,9 @@ struct ProfileSetupView: View {
 
                 Toggle(isOn: $replay) {
                     VStack(alignment: .leading, spacing: 2) {
-                        Text("Include me in replays").font(.body.weight(.semibold))
+                        Text("Include me in replays").font(.gn(.body, .semibold))
                         Text("Optional. Organizers can replay your path after a game. Replays are deleted after 7 days. You can change this any time.")
-                            .font(.footnote).foregroundStyle(Theme.muted)
+                            .font(.gn(.footnote)).foregroundStyle(Theme.muted)
                     }
                 }
                 .tint(Theme.neon)
@@ -78,7 +78,7 @@ struct ProfileSetupView: View {
                 .disabled(!canSave)
 
                 Button("Sign out") { Task { await app.signOut() } }
-                    .font(.footnote.weight(.semibold))
+                    .font(.gn(.footnote, .semibold))
                     .foregroundStyle(Theme.muted)
                     .frame(maxWidth: .infinity)
             }
