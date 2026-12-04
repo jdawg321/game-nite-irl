@@ -258,3 +258,42 @@ struct TypographyTests {
         #expect(GNType.uiFont(.text, size: 15, weight: .regular).familyName == "Manrope")
     }
 }
+
+// MARK: - Events page
+
+struct EventsLogicTests {
+    private func g(_ title: String, _ status: GameStatus, in hours: Double? = nil) -> Game {
+        Game(id: UUID(), title: title, kind: "scheduled",
+             startsAt: hours.map { Date(timeIntervalSince1970: 1_800_000_000 + $0 * 3600) },
+             locationName: "", joinCode: "GN-TEST", status: status, config: GameConfig())
+    }
+
+    @Test func heroPrefersYourGameThenLiveThenSoonest() {
+        let later = g("Later", .draft, in: 48)
+        let soon = g("Soon", .draft, in: 5)
+        let lobby = g("Lobby", .lobby, in: 1)
+        let mine = g("Mine", .active, in: 0)
+        #expect(EventsLogic.hero(games: [later, soon, lobby], current: mine)?.title == "Mine")
+        #expect(EventsLogic.hero(games: [later, soon, lobby], current: nil)?.title == "Lobby")
+        #expect(EventsLogic.hero(games: [later, soon], current: nil)?.title == "Soon")
+        #expect(EventsLogic.hero(games: [], current: nil) == nil)
+        // A finished game you were in doesn't stay featured.
+        #expect(EventsLogic.hero(games: [soon], current: g("Done", .finished))?.title == "Soon")
+    }
+
+    @Test func othersExcludeHeroAndFinishedGames() {
+        let a = g("A", .draft, in: 10), b = g("B", .draft, in: 2), done = g("Done", .terminated, in: 1)
+        let others = EventsLogic.others(games: [a, b, done], hero: b)
+        #expect(others.map(\.title) == ["A"])
+    }
+
+    @Test(arguments: [
+        (100_000.0, "Starts in 1d 3h"),
+        (8_100.0, "Starts in 2h 15m"),
+        (750.0, "Starts in 12:30"),
+        (0.0, "Starting soon"),
+    ])
+    func startsIn(seconds: Double, expected: String) {
+        #expect(EventsLogic.startsIn(seconds) == expected)
+    }
+}

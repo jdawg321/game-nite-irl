@@ -542,6 +542,22 @@ final class AppState {
             selectedTab = .game
         }
 
+        if args.contains("-demoEvents") || args.contains("-demoEventsEmpty") {
+            var lobby = game
+            lobby.startLat = 40.2338; lobby.startLng = -111.6585
+            var sat = game
+            sat = Game(id: UUID(), title: "Saturday Night Sardines", kind: "scheduled",
+                       startsAt: .now.addingTimeInterval(86_400 + 4 * 3600), locationName: "BYU Campus",
+                       joinCode: "GN-BY9Q", status: .draft, config: cfg, startLat: 40.2518, startLng: -111.6493)
+            let sun = Game(id: UUID(), title: "Sunday Sunset Run", kind: "scheduled",
+                           startsAt: .now.addingTimeInterval(2 * 86_400 + 2 * 3600), locationName: "Riverwoods",
+                           joinCode: "GN-RW4K", status: .draft, config: cfg)
+            games = args.contains("-demoEventsEmpty") ? [] : [sat, lobby, sun]
+            current = nil
+            roster = []
+            selectedTab = .events
+        }
+
         if args.contains("-demoLive") {
             var live = game
             live.status = .active

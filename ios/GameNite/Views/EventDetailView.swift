@@ -13,8 +13,8 @@ struct EventDetailView: View {
         NavigationStack {
             ScrollView {
                 VStack(alignment: .leading, spacing: 18) {
-                    SardineBanner()
-                        .frame(height: 110)
+                    GameMapArt(game: game)
+                        .frame(height: 180)
                         .clipShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
 
                     VStack(alignment: .leading, spacing: 6) {
