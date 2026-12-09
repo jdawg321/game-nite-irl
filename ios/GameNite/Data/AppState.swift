@@ -36,6 +36,10 @@ final class AppState {
     enum Tab: Hashable { case events, game, organize, profile }
 
     var isOrganizer: Bool { profile?.isOrganizer == true }
+    /// The Game Nite admin (Jordan) can broadcast notifications to everyone.
+    var isAdmin = false
+    /// Opens the Broadcast screen (used by the demo launch argument).
+    var openBroadcast = false
     var myUserId: UUID? { userId }
 
     private var userId: UUID?
@@ -47,6 +51,7 @@ final class AppState {
     init() {
         live = LiveGameStore(location: location)
         live.report = { [weak self] error in self?.report(error) }
+        Push.onToken = { [weak self] token in Task { await self?.registerDevice(token) } }
         organizer.report = { [weak self] error in self?.report(error) }
         organizer.didJoin = { [weak self] in
             await self?.loadGames()
@@ -89,6 +94,7 @@ final class AppState {
     private func signedOutCleanup() {
         userId = nil
         profile = nil
+        isAdmin = false
         games = []
         current = nil
         roster = []
@@ -103,6 +109,10 @@ final class AppState {
     }
 
     func signOut() async {
+        // This phone stops getting broadcasts once you sign out.
+        if let token = Push.token {
+            _ = try? await supabase.rpc("unregister_device", params: ["device_token": token]).execute()
+        }
         try? await supabase.auth.signOut()
     }
 
@@ -136,6 +146,10 @@ final class AppState {
             let p: Profile = try await supabase.from("profiles").select().eq("id", value: userId).single().execute().value
             profile = p
             phase = p.isComplete ? .ready : .needsProfile
+            isAdmin = (try? await supabase.rpc("am_admin").execute().value as Bool) ?? false
+            // Right after sign-in: ask to allow notifications and register this phone.
+            await Push.enable()
+            if let token = Push.token { await registerDevice(token) }
         } catch {
             report(error)
             phase = .needsProfile
@@ -475,6 +489,16 @@ final class AppState {
         if let game = current { await reloadCurrentGame(game.id); await loadRoster(game.id) }
     }
 
+    // MARK: Push
+
+    func registerDevice(_ token: String) async {
+        guard userId != nil, !organizer.demo else { return }
+        struct Params: Encodable { let device_token: String; let device_env: String }
+        do {
+            try await supabase.rpc("register_device", params: Params(device_token: token, device_env: Push.environment)).execute()
+        } catch { print("register_device failed: \(error)") }
+    }
+
     // MARK: Errors
 
     func report(_ error: Error) {
@@ -494,6 +518,7 @@ final class AppState {
         let me = UUID()
         userId = me
         profile = Profile(id: me, displayName: "Jordan", isAdult: true, rulesAckAt: .now, replayConsent: true, isOrganizer: true)
+        isAdmin = true
         var cfg = GameConfig()
         cfg.minPlayers = 4
         let game = Game(id: UUID(), title: "Friday Night Sardines", kind: "scheduled",
@@ -512,6 +537,7 @@ final class AppState {
         games = [game]
         current = game
         roster = players
+        if ProcessInfo.processInfo.arguments.contains("-demoBroadcast") { selectedTab = .organize; openBroadcast = true }
         phase = .ready
         selectedTab = .organize
 

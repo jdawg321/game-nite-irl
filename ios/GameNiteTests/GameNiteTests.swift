@@ -343,3 +343,13 @@ struct DistTests {
         #expect(Dist.text(3000) == "1.9 mi")
     }
 }
+
+struct PushTests {
+    @Test @MainActor func deviceTokenIsLowercaseHex() {
+        #expect(Push.hex(Data([0x00, 0xAB, 0x0F, 0xFF])) == "00ab0fff")
+    }
+
+    @Test @MainActor func debugBuildsUseSandbox() {
+        #expect(Push.environment == "sandbox")
+    }
+}

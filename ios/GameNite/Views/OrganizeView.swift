@@ -25,6 +25,23 @@ struct OrganizeView: View {
                     Button { creating = true } label: { Label("New game", systemImage: "plus") }
                         .buttonStyle(.cta)
 
+                    if app.isAdmin {
+                        NavigationLink { BroadcastView() } label: {
+                            HStack(spacing: 12) {
+                                Image(systemName: "megaphone.fill").foregroundStyle(Theme.neon)
+                                VStack(alignment: .leading, spacing: 2) {
+                                    Text("Broadcast").font(.gn(.headline))
+                                    Text("Send a notification to everyone with Game Nite")
+                                        .font(.gn(.caption)).foregroundStyle(Theme.muted)
+                                }
+                                Spacer()
+                                Image(systemName: "chevron.right").foregroundStyle(Theme.muted)
+                            }
+                            .panel()
+                        }
+                        .buttonStyle(.plain)
+                    }
+
                     if store.games.isEmpty {
                         Text("No games yet. Create one to get a join code and QR.")
                             .font(.gn(.subheadline)).foregroundStyle(Theme.muted)
@@ -51,6 +68,9 @@ struct OrganizeView: View {
             .refreshable { await reload() }
             .navigationDestination(for: UUID.self) { id in
                 OrganizerGameView(gameId: id)
+            }
+            .navigationDestination(isPresented: Binding(get: { app.openBroadcast }, set: { app.openBroadcast = $0 })) {
+                BroadcastView()
             }
             .sheet(isPresented: $creating) {
                 NewGameView { newId in

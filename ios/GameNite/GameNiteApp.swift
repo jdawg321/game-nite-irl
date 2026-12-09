@@ -2,6 +2,7 @@ import SwiftUI
 
 @main
 struct GameNiteApp: App {
+    @UIApplicationDelegateAdaptor(AppDelegate.self) private var appDelegate
     @State private var app = AppState()
     @Environment(\.scenePhase) private var scenePhase
 
