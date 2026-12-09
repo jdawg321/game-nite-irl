@@ -19,6 +19,11 @@ final class LiveGameStore {
     var findBusy = false
     /// Short message after a find attempt ("Keep looking", "Waiting for…").
     var findMessage: String?
+    /// Direction ping state (seekers, when the organizer turned pings on).
+    var ping: PingInfo?
+    /// End-of-game reveal: where the hiding group ended and how far you were.
+    var reveal: RevealInfo?
+    var revealLoaded = false
 
     var report: (Error) -> Void = { _ in }
 
@@ -27,6 +32,8 @@ final class LiveGameStore {
     private var pollTask: Task<Void, Never>?
     private var channel: RealtimeChannelV2?
     private var channelTask: Task<Void, Never>?
+    private var pingTask: Task<Void, Never>?
+    private var pingScheduledFor: Date?
 
     init(location: LocationService) {
         self.location = location
@@ -49,6 +56,7 @@ final class LiveGameStore {
             gameId = game.id
             await refreshFinds(game.id)
             await loadResults(game.id)
+            await loadReveal(game.id)
         default:
             await stop()
         }
@@ -63,6 +71,8 @@ final class LiveGameStore {
         gameId = nil
         positions = []; clue = nil; toConfirm = []; myFind = nil; results = []
         outOfBounds = false; findMessage = nil
+        ping = nil; reveal = nil; revealLoaded = false
+        pingTask?.cancel(); pingTask = nil; pingScheduledFor = nil
     }
 
     private func startTracking(_ gid: UUID) {
@@ -130,6 +140,7 @@ final class LiveGameStore {
             let (pos, clue) = try await (p, c)
             positions = pos
             self.clue = clue
+            await loadPing(gid)
             if let me = pos.first(where: { $0.grp == "me" }) { outOfBounds = me.outOfBounds }
         } catch { report(error) }
         await refreshFinds(gid)
@@ -147,6 +158,32 @@ final class LiveGameStore {
             myFind = rows.first { $0.seekerId == me }
             toConfirm = rows.filter { $0.status == .confirming && $0.seekerId != me }
         } catch { report(error) }
+    }
+
+    /// Fetches the ping state and, if a ping is coming, wakes up exactly when it
+    /// fires so the arrow appears on time (not up to one poll late).
+    func loadPing(_ gid: UUID) async {
+        do {
+            let p: PingInfo? = try await supabase.rpc("my_ping", params: ["gid": gid]).execute().value
+            ping = p
+            if let next = p?.nextAt, next > .now, pingScheduledFor != next {
+                pingScheduledFor = next
+                pingTask?.cancel()
+                pingTask = Task { [weak self] in
+                    let wait = next.timeIntervalSinceNow + 0.4
+                    if wait > 0 { try? await Task.sleep(for: .seconds(wait)) }
+                    guard !Task.isCancelled else { return }
+                    await self?.loadPing(gid)
+                }
+            }
+        } catch { report(error) }
+    }
+
+    func loadReveal(_ gid: UUID) async {
+        do {
+            reveal = try await supabase.rpc("game_reveal", params: ["gid": gid]).execute().value
+        } catch { report(error) }
+        revealLoaded = true
     }
 
     func loadResults(_ gid: UUID) async {

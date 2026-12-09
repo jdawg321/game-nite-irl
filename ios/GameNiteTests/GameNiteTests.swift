@@ -297,3 +297,40 @@ struct EventsLogicTests {
         #expect(EventsLogic.startsIn(seconds) == expected)
     }
 }
+
+// MARK: - Direction pings
+
+struct PingMathTests {
+    private let t0 = Date(timeIntervalSince1970: 1_800_000_000)
+
+    @Test func arrowAndCircleShrinkTogetherOver15Seconds() {
+        #expect(PingMath.scale(firedAt: t0, now: t0) == 1)
+        #expect(abs(PingMath.scale(firedAt: t0, now: t0.addingTimeInterval(7.5)) - (1 + PingMath.minScale) / 2) < 0.0001)
+        #expect(abs(PingMath.scale(firedAt: t0, now: t0.addingTimeInterval(15)) - PingMath.minScale) < 1e-9)
+        #expect(abs(PingMath.scale(firedAt: t0, now: t0.addingTimeInterval(40)) - PingMath.minScale) < 1e-9)
+    }
+
+    @Test(arguments: [
+        (90.0, 0.0, 90.0),     // phone points north, hider east → arrow right
+        (90.0, 90.0, 0.0),     // phone already points east → arrow straight up
+        (10.0, 350.0, 20.0),   // wraps around north
+        (200.0, nil as Double?, 200.0), // no compass → relative to north
+    ])
+    func arrowTurnsWithThePhone(bearing: Double, heading: Double?, expected: Double) {
+        #expect(abs(PingMath.rotation(bearing: bearing, heading: heading) - expected) < 0.0001)
+    }
+
+    @Test func compassWords() {
+        #expect(PingOverlay.compassWord(0) == "north")
+        #expect(PingOverlay.compassWord(44) == "northeast")
+        #expect(PingOverlay.compassWord(181) == "south")
+        #expect(PingOverlay.compassWord(350) == "north")
+    }
+
+    @Test func decodesServerPing() throws {
+        let json = #"{"enabled":true,"fired_at":"2026-12-09T20:00:00Z","active_until":"2026-12-09T20:00:15Z","next_at":"2026-12-09T20:03:00Z","bearing":88.4}"#
+        let d = JSONDecoder(); d.dateDecodingStrategy = .iso8601
+        let p = try d.decode(PingInfo.self, from: json.data(using: .utf8)!)
+        #expect(p.enabled && p.bearing == 88.4 && p.nextAt != nil)
+    }
+}

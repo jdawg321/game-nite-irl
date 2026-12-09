@@ -127,6 +127,7 @@ struct OrganizerGameView: View {
     @State private var radius = 600
     @State private var areaBusy = false
     @State private var confirmDelete = false
+    @State private var areaPin: CLLocationCoordinate2D?
 
     enum Section: Hashable { case players, map, finds, rules, log }
 
@@ -473,33 +474,42 @@ struct OrganizerGameView: View {
 
     private func gameArea(_ game: Game, locked: Bool) -> some View {
         VStack(alignment: .leading, spacing: 10) {
-            SectionLabel(text: "Game area")
-            if let lat = game.startLat, let lng = game.startLng {
-                Text("Start point set (\(String(format: "%.5f, %.5f", lat, lng))). Players more than \(game.boundaryM ?? 600) m away get an out-of-bounds warning.")
+            SectionLabel(text: "Start point & game area")
+            if locked {
+                Text(game.startLat == nil
+                     ? "No start point was set, so out-of-bounds warnings are off."
+                     : "Locked at \(game.boundaryM ?? 600) m around the start point.")
                     .font(.gn(.footnote)).foregroundStyle(Theme.muted)
             } else {
-                Text("No start point yet. Stand at the start point and tap below. Without one, out-of-bounds warnings are off.")
-                    .font(.gn(.footnote)).foregroundStyle(Theme.warn)
-            }
-            if !locked {
-                Stepper("Boundary: \(radius) m from start", value: $radius, in: 100...3000, step: 50)
-                Button(areaBusy ? "Getting your location…" : "Use my location as the start point") {
+                if game.startLat == nil {
+                    Text("No start point yet. Without one, out-of-bounds warnings and the Here check are off.")
+                        .font(.gn(.footnote)).foregroundStyle(Theme.warn)
+                }
+                StartPinPicker(pin: $areaPin, radius: $radius)
+                Button(areaBusy ? "Saving…" : "Save start point") {
+                    guard let pin = areaPin else { return }
                     Task {
                         areaBusy = true
                         defer { areaBusy = false }
-                        if !app.location.canTrack { app.location.requestPermission(); return }
-                        guard let fix = await app.location.freshFix() else {
-                            app.errorMessage = "Couldn't get a GPS fix. Step into the open and try again."
-                            return
-                        }
-                        await store.setArea(lat: fix.latitude, lng: fix.longitude, radius: radius)
+                        await store.setArea(lat: pin.latitude, lng: pin.longitude, radius: radius)
                     }
                 }
-                .buttonStyle(.secondary)
-                .disabled(areaBusy || store.busy)
+                .buttonStyle(.cta)
+                .disabled(areaPin == nil || areaBusy || store.busy || !areaChanged(game))
             }
         }
         .panel()
+        .onAppear {
+            if areaPin == nil, let lat = game.startLat, let lng = game.startLng {
+                areaPin = .init(latitude: lat, longitude: lng)
+            }
+        }
+    }
+
+    private func areaChanged(_ game: Game) -> Bool {
+        guard let pin = areaPin else { return false }
+        guard let lat = game.startLat, let lng = game.startLng else { return true }
+        return abs(pin.latitude - lat) > 0.000_01 || abs(pin.longitude - lng) > 0.000_01 || radius != (game.boundaryM ?? 600)
     }
 
     // MARK: Log
@@ -607,6 +617,8 @@ struct NewGameView: View {
     @State private var startsAt = Calendar.current.date(bySettingHour: 20, minute: 0, second: 0, of: .now.addingTimeInterval(86400)) ?? .now
     @State private var location = ""
     @State private var config = GameConfig()
+    @State private var startPin: CLLocationCoordinate2D?
+    @State private var radius = 600
 
     private var valid: Bool { (3...60).contains(title.trimmingCharacters(in: .whitespaces).count) }
 
@@ -623,6 +635,14 @@ struct NewGameView: View {
                         DatePicker("Starts", selection: $startsAt, in: Date()...)
                     }
                     TextField("Location (e.g. Downtown Provo)", text: $location)
+                }
+                Section {
+                    StartPinPicker(pin: $startPin, radius: $radius)
+                        .listRowInsets(EdgeInsets(top: 12, leading: 12, bottom: 12, trailing: 12))
+                } header: {
+                    SectionLabel(text: "Start point")
+                } footer: {
+                    Text("Players tap Here within 100 m of this pin to ready up. You can change it until the game starts.")
                 }
                 RulesEditor(config: $config)
             }
@@ -646,7 +666,12 @@ struct NewGameView: View {
             title: title.trimmingCharacters(in: .whitespaces), kind: kind,
             startsAt: kind == "scheduled" ? startsAt : nil,
             location: location.trimmingCharacters(in: .whitespaces), config: config, organizerId: me)
-        if ok, let id = app.organizer.selected?.id { onCreated(id) }
+        if ok, let id = app.organizer.selected?.id {
+            if let pin = startPin {
+                _ = await app.organizer.setArea(lat: pin.latitude, lng: pin.longitude, radius: radius)
+            }
+            onCreated(id)
+        }
     }
 }
 
@@ -680,6 +705,12 @@ struct RulesEditor: View {
                 }
                 if config.reveal == "periodic" {
                     Stepper("Reveal every \(config.revealEveryMin) min", value: $config.revealEveryMin, in: 1...10)
+                }
+                Toggle("Direction pings", isOn: $config.pingEnabled)
+                if config.pingEnabled {
+                    Stepper("Ping every \(config.pingEveryMin) min", value: $config.pingEveryMin, in: 1...10)
+                    Text("Seekers get a big arrow toward the hiding group for 15 s, on top of their clue.")
+                        .font(.gn(.caption)).foregroundStyle(Theme.muted)
                 }
             } header: {
                 SectionLabel(text: "Timing & clues")

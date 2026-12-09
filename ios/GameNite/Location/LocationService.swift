@@ -54,6 +54,8 @@ final class LocationService: NSObject, CLLocationManagerDelegate {
     private(set) var authorization: CLAuthorizationStatus
     private(set) var isTracking = false
     private(set) var latest: LocationSample?
+    /// Degrees clockwise from true north the phone is pointing (nil until known).
+    private(set) var heading: Double?
 
     /// Called once per sample interval with the newest fix.
     var onSample: ((LocationSample) -> Void)?
@@ -97,6 +99,17 @@ final class LocationService: NSObject, CLLocationManagerDelegate {
         manager.allowsBackgroundLocationUpdates = false
     }
 
+    /// Compass on while a direction ping is showing.
+    func startHeading() {
+        guard CLLocationManager.headingAvailable() else { return }
+        manager.headingFilter = 2
+        manager.startUpdatingHeading()
+    }
+
+    func stopHeading() {
+        manager.stopUpdatingHeading()
+    }
+
     /// A fresh fix right now, for proving a find. Returns nil if none arrives in 15 s.
     func freshFix() async -> LocationSample? {
         if let latest, Date().timeIntervalSince(latest.recordedAt) < 5, latest.accuracy >= 0 { return latest }
@@ -127,6 +140,11 @@ final class LocationService: NSObject, CLLocationManagerDelegate {
         guard let loc = locations.last, loc.horizontalAccuracy >= 0 else { return }
         let sample = LocationSample(loc)
         Task { @MainActor in self.receive(sample) }
+    }
+
+    nonisolated func locationManager(_ manager: CLLocationManager, didUpdateHeading newHeading: CLHeading) {
+        let h = newHeading.trueHeading >= 0 ? newHeading.trueHeading : newHeading.magneticHeading
+        Task { @MainActor in self.heading = h }
     }
 
     nonisolated func locationManager(_ manager: CLLocationManager, didFailWithError error: Error) {

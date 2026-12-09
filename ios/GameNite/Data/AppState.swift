@@ -418,6 +418,16 @@ final class AppState {
     private(set) var dismissed: Set<UUID> = Set(
         (UserDefaults.standard.stringArray(forKey: AppState.dismissedKey) ?? []).compactMap(UUID.init(uuidString:)))
 
+    private static let revealedKey = "revealedGameIDs"
+    /// Games whose end-of-game reveal you've already moved past.
+    private(set) var revealed: Set<UUID> = Set(
+        (UserDefaults.standard.stringArray(forKey: AppState.revealedKey) ?? []).compactMap(UUID.init(uuidString:)))
+
+    func finishReveal(_ gameId: UUID) {
+        revealed.insert(gameId)
+        UserDefaults.standard.set(revealed.map(\.uuidString), forKey: Self.revealedKey)
+    }
+
     func dismissCurrent() async {
         guard let game = current else { return }
         dismissed.insert(game.id)
@@ -539,6 +549,17 @@ final class AppState {
                 ResultRow(userId: ids[3], displayName: "Theo", category: "unfinished", place: 3, shared: true, foundAt: nil, bestDistanceM: 31),
                 ResultRow(userId: ids[4], displayName: "Ava", category: "unfinished", place: 3, shared: true, foundAt: nil, bestDistanceM: 33),
             ]
+            if args.contains("-demoReveal") {
+                self.live.reveal = RevealInfo(
+                    hiders: [RevealPoint(name: "Lucas", lat: 40.2347, lng: -111.6566)],
+                    me: RevealPoint(name: nil, lat: 40.2334, lng: -111.6588),
+                    distanceM: 142, bestDistanceM: 31, found: false, wasHider: false, nearestSeekerM: nil)
+                self.live.revealLoaded = true
+                self.live.results[1] = ResultRow(userId: ids[0], displayName: "Jordan", category: "unfinished", place: 3,
+                                                 shared: false, foundAt: nil, bestDistanceM: 31)
+            } else {
+                revealed.insert(g.id)
+            }
             selectedTab = .game
         }
 
@@ -575,6 +596,13 @@ final class AppState {
                                 recordedAt: .now.addingTimeInterval(-140), stale: true, grp: "seeker", outOfBounds: false),
             ]
             self.live.lastReportAt = .now.addingTimeInterval(-12)
+            if args.contains("-demoPing") {
+                self.live.ping = PingInfo(enabled: true, firedAt: .now.addingTimeInterval(-3),
+                                          activeUntil: .now.addingTimeInterval(12),
+                                          nextAt: .now.addingTimeInterval(177), bearing: 40)
+            } else {
+                self.live.ping = PingInfo(enabled: true, nextAt: .now.addingTimeInterval(134))
+            }
             selectedTab = .game
         }
     }

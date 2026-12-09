@@ -61,6 +61,9 @@ struct GameConfig: Codable, Equatable {
     var hidersSeeSeekers = true
     var distRef = "origin"
     var hiderRank = "separate"
+    /// Direction pings: an add-on to any clue type.
+    var pingEnabled = false
+    var pingEveryMin = 3
 
     init() {}
 
@@ -83,6 +86,8 @@ struct GameConfig: Codable, Equatable {
         hidersSeeSeekers = (try? c.decode(Bool.self, forKey: .hidersSeeSeekers)) ?? d.hidersSeeSeekers
         distRef = (try? c.decode(String.self, forKey: .distRef)) ?? d.distRef
         hiderRank = (try? c.decode(String.self, forKey: .hiderRank)) ?? d.hiderRank
+        pingEnabled = (try? c.decode(Bool.self, forKey: .pingEnabled)) ?? d.pingEnabled
+        pingEveryMin = (try? c.decode(Int.self, forKey: .pingEveryMin)) ?? d.pingEveryMin
     }
 
     var hiderMethodText: String {
@@ -428,5 +433,70 @@ enum GamePhase: Equatable {
         case .headStart(let d, _): d
         default: nil
         }
+    }
+}
+
+// MARK: - Direction pings & end reveal
+
+/// The server's ping state for a seeker: when the next ping fires and, while a
+/// ping is showing (15 s), the compass bearing toward the hiding group.
+struct PingInfo: Codable, Equatable {
+    var enabled: Bool
+    var firedAt: Date?
+    var activeUntil: Date?
+    var nextAt: Date?
+    /// Degrees clockwise from true north.
+    var bearing: Double?
+
+    enum CodingKeys: String, CodingKey {
+        case enabled, bearing
+        case firedAt = "fired_at"
+        case activeUntil = "active_until"
+        case nextAt = "next_at"
+    }
+
+    static let showSeconds: TimeInterval = 15
+}
+
+enum PingMath {
+    /// Scale of the arrow + circle: starts at full size and shrinks linearly to
+    /// `minScale` over the 15 s a ping shows (the circle and arrow keep their ratio).
+    static let minScale: Double = 0.18
+
+    static func scale(firedAt: Date, now: Date) -> Double {
+        let t = max(0, min(1, now.timeIntervalSince(firedAt) / PingInfo.showSeconds))
+        return 1 - (1 - minScale) * t
+    }
+
+    /// Arrow rotation on screen: the bearing relative to where the phone points.
+    /// Without a compass heading, the arrow is drawn relative to north.
+    static func rotation(bearing: Double, heading: Double?) -> Double {
+        let r = (bearing - (heading ?? 0)).truncatingRemainder(dividingBy: 360)
+        return r < 0 ? r + 360 : r
+    }
+}
+
+struct RevealPoint: Codable, Equatable {
+    var name: String?
+    let lat: Double
+    let lng: Double
+}
+
+/// Where the hiding group ended and how far you were, once the game is over.
+struct RevealInfo: Codable, Equatable {
+    var hiders: [RevealPoint]
+    var me: RevealPoint?
+    var distanceM: Double?
+    var bestDistanceM: Double?
+    var found: Bool
+    var wasHider: Bool
+    var nearestSeekerM: Double?
+
+    enum CodingKeys: String, CodingKey {
+        case hiders, me, found
+        case distanceM = "distance_m"
+        case bestDistanceM = "best_distance_m"
+        case wasHider = "was_hider"
+        case nearestSeekerM = "nearest_seeker_m"
     }
 }

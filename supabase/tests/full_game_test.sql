@@ -102,6 +102,22 @@ select pg_temp.ok('visibility: a seeker never sees the hider',
   not exists(select 1 from public.visible_positions((select v from ids where k='g')) where grp = 'hiding'));
 select pg_temp.ok('clue: seeker ~100 m away is told "warm"',
   (select public.my_clue((select v from ids where k='g'))->>'band' = 'warm'));
+-- Direction pings (every 1 min): 65 s into seeking a ping is showing and points east to the hider.
+reset role;
+update public.games set config = config || '{"pingEnabled":true,"pingEveryMin":1}',
+       seek_starts_at = now() - interval '65 seconds' where id = (select v from ids where k='g');
+set local role authenticated;
+select set_config('request.jwt.claims', format('{"sub":"%s","role":"authenticated"}', (select v from ids where k='seeker')), true);
+select pg_temp.ok('ping: showing, arrow points east toward the hider',
+  (select (p->>'bearing')::numeric between 80 and 100 and p ? 'active_until' from (select public.my_ping((select v from ids where k='g')) p) x));
+reset role;
+update public.games set seek_starts_at = now() - interval '90 seconds' where id = (select v from ids where k='g');
+set local role authenticated;
+select set_config('request.jwt.claims', format('{"sub":"%s","role":"authenticated"}', (select v from ids where k='seeker')), true);
+select pg_temp.ok('ping: no arrow between pings, next ping time given',
+  (select not (p ? 'bearing') and p ? 'next_at' from (select public.my_ping((select v from ids where k='g')) p) x));
+select pg_temp.ok('reveal: hidden while the game is live', public.game_reveal((select v from ids where k='g')) is null);
+
 select pg_temp.ok('find: from 100 m away is rejected as too far',
   (select public.request_find((select v from ids where k='g'), 40.2338, -111.6585, 6, now())->>'result' = 'too_far'));
 select pg_temp.ok('find: a bad-accuracy fix goes to organizer review',
@@ -161,6 +177,17 @@ reset role;
 select pg_temp.ok('privacy: raw samples deleted for players without replay consent',
   not exists(select 1 from public.location_samples s join public.profiles p on p.id = s.user_id
               where s.game_id = (select v from ids where k='g') and not p.replay_consent));
+set local role authenticated;
+
+-- End-of-game reveal.
+select set_config('request.jwt.claims', format('{"sub":"%s","role":"authenticated"}', (select v from ids where k='seeker')), true);
+select pg_temp.ok('reveal: shows where the hider ended',
+  (select jsonb_array_length(public.game_reveal((select v from ids where k='g'))->'hiders') = 1));
+select pg_temp.ok('reveal: my distance from the hider at the end, and found flag',
+  (select (r->>'distance_m')::numeric between 0 and 20 and (r->>'found')::boolean from (select public.game_reveal((select v from ids where k='g')) r) x));
+select set_config('request.jwt.claims', format('{"sub":"%s","role":"authenticated"}', (select v from ids where k='hider')), true);
+select pg_temp.ok('reveal: hider learns how close the nearest seeker got',
+  (select (r->>'was_hider')::boolean and r ? 'nearest_seeker_m' from (select public.game_reveal((select v from ids where k='g')) r) x));
 set local role authenticated;
 
 -- Deleting the finished game removes everything that belonged to it.

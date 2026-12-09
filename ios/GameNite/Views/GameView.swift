@@ -9,7 +9,11 @@ struct GameView: View {
             if let game = app.current {
                 Group {
                     if game.status.isOver {
-                        ResultsView(game: game)
+                        if app.revealed.contains(game.id) {
+                            ResultsView(game: game)
+                        } else {
+                            RevealView(game: game)
+                        }
                     } else if game.startedAt != nil || [.preparing, .active, .paused].contains(game.status) {
                         LiveGameView(game: game)
                     } else {

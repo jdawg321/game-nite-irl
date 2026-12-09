@@ -31,6 +31,19 @@ struct LiveGameView: View {
             .padding(.horizontal, 14)
             .padding(.bottom, 10)
 
+            if !hiding, !paused, let p = live.ping, let fired = p.firedAt, let bearing = p.bearing {
+                PingOverlay(firedAt: fired, bearing: bearing, heading: app.location.heading)
+                    .task(id: fired) {
+                        // Compass on while the arrow shows; buzz as it finishes shrinking.
+                        app.location.startHeading()
+                        let wait = fired.addingTimeInterval(PingInfo.showSeconds).timeIntervalSinceNow
+                        if wait > 0 { try? await Task.sleep(for: .seconds(wait)) }
+                        app.location.stopHeading()
+                        guard !Task.isCancelled else { return }
+                        UINotificationFeedbackGenerator().notificationOccurred(.warning)
+                    }
+            }
+
             if paused { PausedOverlay(game: game) }
         }
         .background(Theme.bg)
@@ -132,7 +145,17 @@ struct LiveGameView: View {
     private var seekerPanel: some View {
         let seeking = ["proximity", "area", "periodic_hidden", "no_signal"].contains(clue?.mode ?? "")
         VStack(alignment: .leading, spacing: 4) {
-            SectionLabel(text: "Your clue")
+            HStack {
+                SectionLabel(text: "Your clue")
+                Spacer()
+                if let p = live.ping, p.enabled, let next = p.nextAt, seeking {
+                    TimelineView(.periodic(from: .now, by: 1)) { ctx in
+                        Label("Next ping in \(PhaseHeader.clock(next.timeIntervalSince(ctx.date)))", systemImage: "location.north.line.fill")
+                            .font(.gn(.caption, .bold).monospacedDigit())
+                            .foregroundStyle(Theme.neon)
+                    }
+                }
+            }
             Text(clueText).font(.gn(.headline))
         }
         if let find = live.myFind, find.status == .confirming || find.status == .review {
@@ -469,5 +492,80 @@ struct MapTreatmentLayer: View {
             }
         }
         .allowsHitTesting(false)
+    }
+}
+
+/// Option A ping: a big neon arrow inside a ring, both shrinking together at the
+/// same ratio over 15 s. The arrow turns with the phone's compass so it points
+/// toward the hiding group in the real world.
+struct PingOverlay: View {
+    let firedAt: Date
+    let bearing: Double
+    let heading: Double?
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    var body: some View {
+        TimelineView(.animation(minimumInterval: 1.0 / 30, paused: false)) { ctx in
+            let elapsed = ctx.date.timeIntervalSince(firedAt)
+            if elapsed >= 0 && elapsed < PingInfo.showSeconds {
+                let scale = reduceMotion ? 1 : PingMath.scale(firedAt: firedAt, now: ctx.date)
+                VStack(spacing: 14) {
+                    Text("PING · HIDING GROUP THIS WAY")
+                        .font(.text(12, .heavy))
+                        .tracking(1.6)
+                        .foregroundStyle(Theme.ice)
+                        .opacity(scale > 0.45 ? 1 : 0)
+                    ZStack {
+                        Circle()
+                            .strokeBorder(Theme.neon.opacity(0.45), lineWidth: 3)
+                            .background(Circle().fill(Theme.bg.opacity(0.55)))
+                            .shadow(color: Theme.neon.opacity(0.5), radius: 30)
+                        PingArrow()
+                            .fill(LinearGradient(colors: [Theme.neon, .white], startPoint: .bottom, endPoint: .top))
+                            .shadow(color: Theme.neon.opacity(0.9), radius: 12)
+                            .padding(46)
+                            .rotationEffect(.degrees(PingMath.rotation(bearing: bearing, heading: heading)))
+                            .animation(.easeOut(duration: 0.25), value: heading)
+                    }
+                    .frame(width: 290, height: 290)
+                    .scaleEffect(scale)
+                    if heading == nil {
+                        Text("Arrow points relative to north (N = up)")
+                            .font(.gn(.caption)).foregroundStyle(Theme.muted)
+                    } else {
+                        Text("\(Int((PingInfo.showSeconds - elapsed).rounded(.up))) s")
+                            .font(.display(15, .bold).monospacedDigit())
+                            .foregroundStyle(Theme.ink)
+                    }
+                }
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+                .background(Theme.bg.opacity(0.35 * scale))
+                .allowsHitTesting(false)
+                .transition(.opacity)
+                .accessibilityElement(children: .ignore)
+                .accessibilityLabel("Ping: the hiding group is \(Self.compassWord(bearing)) of you")
+            }
+        }
+    }
+
+    static func compassWord(_ b: Double) -> String {
+        let words = ["north", "northeast", "east", "southeast", "south", "southwest", "west", "northwest"]
+        return words[Int(((b + 22.5).truncatingRemainder(dividingBy: 360)) / 45) % 8]
+    }
+}
+
+struct PingArrow: Shape {
+    func path(in r: CGRect) -> Path {
+        var p = Path()
+        let w = r.width, h = r.height
+        p.move(to: .init(x: r.midX, y: r.minY))
+        p.addLine(to: .init(x: r.minX + w * 0.80, y: r.minY + h * 0.58))
+        p.addLine(to: .init(x: r.minX + w * 0.57, y: r.minY + h * 0.50))
+        p.addLine(to: .init(x: r.minX + w * 0.57, y: r.maxY))
+        p.addLine(to: .init(x: r.minX + w * 0.43, y: r.maxY))
+        p.addLine(to: .init(x: r.minX + w * 0.43, y: r.minY + h * 0.50))
+        p.addLine(to: .init(x: r.minX + w * 0.20, y: r.minY + h * 0.58))
+        p.closeSubpath()
+        return p
     }
 }
