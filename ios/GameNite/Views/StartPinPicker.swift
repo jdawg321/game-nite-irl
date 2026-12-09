@@ -51,7 +51,7 @@ struct StartPinPicker: View {
                 HStack {
                     Text("Game area").font(.gn(.subheadline, .semibold))
                     Spacer()
-                    Text("\(radius) m from the start")
+                    Text("\(Dist.text(radius)) from the start")
                         .font(.gn(.subheadline).monospacedDigit()).foregroundStyle(Theme.neon)
                 }
                 Slider(value: Binding(get: { Double(radius) }, set: { radius = Int(($0 / 50).rounded()) * 50 }),

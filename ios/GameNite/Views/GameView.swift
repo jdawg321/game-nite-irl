@@ -265,7 +265,7 @@ enum HereCheck {
     }
 
     static func describe(_ meters: Double) -> String {
-        meters >= 1000 ? String(format: "%.1f km", meters / 1000) : "\(Int((meters / 10).rounded()) * 10) m"
+        Dist.text(meters)
     }
 }
 

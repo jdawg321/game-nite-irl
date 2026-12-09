@@ -291,10 +291,10 @@ struct Clue: Codable, Equatable {
 
     var bandText: String {
         switch band {
-        case "very_close": "Very close · under 25 m"
-        case "close": "Close · 25–75 m"
-        case "warm": "Getting warm · 75–200 m"
-        case "far": "Far · over 200 m"
+        case "very_close": "Very close · under 80 ft"
+        case "close": "Close · 80–250 ft"
+        case "warm": "Getting warm · 250–650 ft"
+        case "far": "Far · over 650 ft"
         default: "Waiting for your GPS"
         }
     }
@@ -499,4 +499,22 @@ struct RevealInfo: Codable, Equatable {
         case wasHider = "was_hider"
         case nearestSeekerM = "nearest_seeker_m"
     }
+}
+
+// MARK: - Units
+
+/// Distances are stored in meters; everything on screen is feet or miles.
+enum Dist {
+    static func feet(_ meters: Double) -> Double { meters * 3.28084 }
+
+    /// "15 ft", "470 ft", "0.4 mi", "1.9 mi". Under 1,000 ft shows feet
+    /// (to the nearest 10 above 100 ft), otherwise miles to one decimal.
+    static func text(_ meters: Double) -> String {
+        let ft = feet(meters)
+        if ft < 100 { return "\(Int(ft.rounded())) ft" }
+        if ft < 1000 { return "\(Int((ft / 10).rounded()) * 10) ft" }
+        return String(format: "%.1f mi", ft / 5280)
+    }
+
+    static func text(_ meters: Int) -> String { text(Double(meters)) }
 }

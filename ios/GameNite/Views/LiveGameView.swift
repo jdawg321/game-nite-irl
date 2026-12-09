@@ -460,7 +460,7 @@ struct ResultsView: View {
         switch r.category {
         case "hider": return "Initial hider"
         case "found": return r.foundAt.map { "Found at \($0.formatted(date: .omitted, time: .shortened))" } ?? "Found"
-        default: return r.bestDistanceM.map { "Closest: \(Int($0.rounded())) m" } ?? "No valid distance"
+        default: return r.bestDistanceM.map { "Closest: \(Dist.text($0))" } ?? "No valid distance"
         }
     }
 }

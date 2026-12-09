@@ -440,7 +440,7 @@ struct OrganizerGameView: View {
                     Text(f.createdAt.formatted(date: .omitted, time: .shortened)).font(.gn(.caption)).foregroundStyle(Theme.muted)
                 }
                 Text(f.reason ?? "Needs review").font(.gn(.footnote)).foregroundStyle(Theme.warn)
-                Text("GPS ±\(Int(f.accuracyM.rounded())) m" + (f.distanceM.map { " · \(Int($0.rounded())) m from the group" } ?? ""))
+                Text("GPS ±\(Dist.text(f.accuracyM))" + (f.distanceM.map { " · \(Dist.text($0)) from the group" } ?? ""))
                     .font(.gn(.caption)).foregroundStyle(Theme.muted)
                 HStack(spacing: 10) {
                     Button("Reject") { reviewing = (f, false) }.buttonStyle(SecondaryButtonStyle(tint: Theme.crit))
@@ -478,7 +478,7 @@ struct OrganizerGameView: View {
             if locked {
                 Text(game.startLat == nil
                      ? "No start point was set, so out-of-bounds warnings are off."
-                     : "Locked at \(game.boundaryM ?? 600) m around the start point.")
+                     : "Locked at \(Dist.text(game.boundaryM ?? 600)) around the start point.")
                     .font(.gn(.footnote)).foregroundStyle(Theme.muted)
             } else {
                 if game.startLat == nil {
@@ -642,7 +642,7 @@ struct NewGameView: View {
                 } header: {
                     SectionLabel(text: "Start point")
                 } footer: {
-                    Text("Players tap Here within 100 m of this pin to ready up. You can change it until the game starts.")
+                    Text("Players tap Here within 330 ft of this pin to ready up. You can change it until the game starts.")
                 }
                 RulesEditor(config: $config)
             }
@@ -716,8 +716,8 @@ struct RulesEditor: View {
                 SectionLabel(text: "Timing & clues")
             }
             Section {
-                Stepper("Find radius: \(config.threshold) m", value: $config.threshold, in: 5...50)
-                Stepper("Worst GPS accuracy: \(config.accuracyMax) m", value: $config.accuracyMax, in: 5...50)
+                Stepper("Find radius: \(Dist.text(config.threshold))", value: $config.threshold, in: 5...50)
+                Stepper("Worst GPS accuracy: \(Dist.text(config.accuracyMax))", value: $config.accuracyMax, in: 5...50)
             } header: {
                 SectionLabel(text: "Finds")
             }

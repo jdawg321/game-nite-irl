@@ -47,11 +47,11 @@ struct RevealView: View {
                 .font(.text(12, .heavy)).tracking(1.6).foregroundStyle(Theme.ice)
             Group {
                 if let r = reveal, r.wasHider {
-                    Text(r.nearestSeekerM.map { "\(Int($0)) m" } ?? "Safe")
+                    Text(r.nearestSeekerM.map { Dist.text($0) } ?? "Safe")
                 } else if reveal?.found == true {
                     Text("Found!")
                 } else if let d = reveal?.distanceM {
-                    Text("\(Int(d)) m")
+                    Text(Dist.text(d))
                 } else {
                     Text("–")
                 }
@@ -69,11 +69,11 @@ struct RevealView: View {
     private var headlineMask: some View {
         Group {
             if let r = reveal, r.wasHider {
-                Text(r.nearestSeekerM.map { "\(Int($0)) m" } ?? "Safe")
+                Text(r.nearestSeekerM.map { Dist.text($0) } ?? "Safe")
             } else if reveal?.found == true {
                 Text("Found!")
             } else if let d = reveal?.distanceM {
-                Text("\(Int(d)) m")
+                Text(Dist.text(d))
             } else {
                 Text("–")
             }
@@ -95,7 +95,7 @@ struct RevealView: View {
 
     private var tiles: some View {
         HStack(spacing: 8) {
-            tile(reveal?.bestDistanceM.map { "\(Int($0)) m" } ?? "–", "closest you got")
+            tile(reveal?.bestDistanceM.map { Dist.text($0) } ?? "–", "closest you got")
             tile(mine?.place.map { Ordinal.string($0) } ?? (reveal?.wasHider == true ? "Hider" : "–"),
                  seekerCount > 0 ? "of \(seekerCount) seekers" : "your place")
         }
@@ -140,7 +140,7 @@ struct RevealView: View {
                 if let d = reveal?.distanceM, reveal?.found != true {
                     Annotation("", coordinate: .init(latitude: (me.latitude + h.latitude) / 2,
                                                     longitude: (me.longitude + h.longitude) / 2)) {
-                        Text("\(Int(d)) m")
+                        Text(Dist.text(d))
                             .font(.display(16, .heavy).monospacedDigit())
                             .foregroundStyle(Theme.neon)
                             .padding(.horizontal, 10).padding(.vertical, 4)

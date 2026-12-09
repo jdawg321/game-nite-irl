@@ -37,7 +37,7 @@ struct GPSTestView: View {
                     stat("\(log.samples.count)", "readings")
                     stat(log.elapsedText, "running")
                     stat(log.medianAccuracyText, "median accuracy")
-                    stat(log.withinLimitText, "within 20 m")
+                    stat(log.withinLimitText, "within 65 ft")
                     stat(log.maxGapText, "longest gap")
                     stat(log.batteryText, "battery used")
                 }
@@ -49,7 +49,7 @@ struct GPSTestView: View {
                             HStack {
                                 Text(row.sample.recordedAt.formatted(date: .omitted, time: .standard))
                                 Spacer()
-                                Text("±\(Int(row.sample.accuracy.rounded())) m")
+                                Text("±\(Dist.text(row.sample.accuracy))")
                                     .foregroundStyle(row.sample.accuracy <= 20 ? Theme.ok : Theme.warn)
                                 Text(row.gap.map { "+\(Int($0.rounded())) s" } ?? "start")
                                     .foregroundStyle(row.gap.map { $0 > 60 ? Theme.crit : Theme.muted } ?? Theme.muted)
@@ -139,7 +139,7 @@ final class GPSTestLog {
     var medianAccuracyText: String {
         let acc = samples.map(\.sample.accuracy).sorted()
         guard !acc.isEmpty else { return "–" }
-        return "±\(Int(acc[acc.count / 2].rounded())) m"
+        return "±\(Dist.text(acc[acc.count / 2]))"
     }
 
     var withinLimitText: String {

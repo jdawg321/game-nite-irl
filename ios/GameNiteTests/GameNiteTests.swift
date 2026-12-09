@@ -162,7 +162,7 @@ struct GPSTestLogTests {
         log.add(sample(50, acc: 40))
         log.add(sample(140, acc: 8))
         #expect(log.samples.count == 4)
-        #expect(log.medianAccuracyText == "±10 m")
+        #expect(log.medianAccuracyText == "±33 ft")
         #expect(log.withinLimitText == "75%")
         #expect(log.maxGapText == "90 s")
         let lines = log.csv.split(separator: "\n")
@@ -236,8 +236,8 @@ struct HereCheckTests {
     }
 
     @Test func describesDistance() {
-        #expect(HereCheck.describe(343) == "340 m")
-        #expect(HereCheck.describe(1530) == "1.5 km")
+        #expect(HereCheck.describe(250) == "820 ft")
+        #expect(HereCheck.describe(1530) == "1.0 mi")
     }
 
     @Test func noStartPointMeansNoCheck() {
@@ -332,5 +332,14 @@ struct PingMathTests {
         let d = JSONDecoder(); d.dateDecodingStrategy = .iso8601
         let p = try d.decode(PingInfo.self, from: json.data(using: .utf8)!)
         #expect(p.enabled && p.bearing == 88.4 && p.nextAt != nil)
+    }
+}
+
+struct DistTests {
+    @Test func feetUnder1000ThenMiles() {
+        #expect(Dist.text(4.6) == "15 ft")
+        #expect(Dist.text(142.0) == "470 ft")
+        #expect(Dist.text(400.0) == "0.2 mi")
+        #expect(Dist.text(3000) == "1.9 mi")
     }
 }

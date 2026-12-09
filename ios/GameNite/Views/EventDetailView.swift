@@ -91,7 +91,7 @@ struct RulesSummary: View {
             row("Head start", config.headStart ? "\(config.headStartMin) min" : "None")
             row("Game ends", "Everyone finds the group, or \(config.durationMin) min")
             row("Clues", config.revealText)
-            row("A find counts", "GPS within \(config.threshold) m + a hider confirms")
+            row("A find counts", "GPS within \(Dist.text(config.threshold)) + a hider confirms")
             row("Players", "\(config.minPlayers)–\(config.capacity)")
         }
         .font(.gn(.subheadline))
