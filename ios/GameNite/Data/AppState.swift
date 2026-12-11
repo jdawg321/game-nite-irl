@@ -40,6 +40,10 @@ final class AppState {
     var isAdmin = false
     /// Opens the Broadcast screen (used by the demo launch argument).
     var openBroadcast = false
+    /// Opens Profile → Notifications (used by the demo launch argument).
+    var openNotifications = false
+    /// Per-kind game notification switches; a missing key means on.
+    var notificationPrefs: [String: Bool] = [:]
     var myUserId: UUID? { userId }
 
     private var userId: UUID?
@@ -52,6 +56,12 @@ final class AppState {
         live = LiveGameStore(location: location)
         live.report = { [weak self] error in self?.report(error) }
         Push.onToken = { [weak self] token in Task { await self?.registerDevice(token) } }
+        // Tapping a game notification opens the Game tab (Game over lands on the reveal there).
+        Push.onOpen = { [weak self] kind in
+            guard let self, kind != "broadcast" else { return }
+            self.selectedTab = .game
+            Task { await self.loadCurrent() }
+        }
         organizer.report = { [weak self] error in self?.report(error) }
         organizer.didJoin = { [weak self] in
             await self?.loadGames()
@@ -176,6 +186,28 @@ final class AppState {
         } catch {
             report(error)
             return false
+        }
+    }
+
+    // MARK: Notification settings
+
+    func loadNotificationPrefs() async {
+        if organizer.demo { return }
+        do {
+            notificationPrefs = try await supabase.rpc("my_notification_prefs").execute().value
+        } catch { report(error) }
+    }
+
+    func setNotificationPref(_ kind: String, _ on: Bool) async {
+        let before = notificationPrefs[kind]
+        notificationPrefs[kind] = on
+        if organizer.demo { return }
+        struct Params: Encodable { let k: String; let enabled: Bool }
+        do {
+            try await supabase.rpc("set_notification_pref", params: Params(k: kind, enabled: on)).execute()
+        } catch {
+            notificationPrefs[kind] = before
+            report(error)
         }
     }
 
@@ -338,13 +370,6 @@ final class AppState {
             gpsTest.end()
         }
         await live.sync(game: current, isMember: me?.status == .joined)
-        if let g = current {
-            if let seek = g.seekStartsAt, g.status != .paused, !g.status.isOver, me?.status == .joined {
-                await Notifier.scheduleRelease(gameId: g.id, at: seek, hiding: myRole == .hider)
-            } else {
-                Notifier.cancelRelease(gameId: g.id)
-            }
-        }
     }
 
     // MARK: Live updates
@@ -537,9 +562,13 @@ final class AppState {
         games = [game]
         current = game
         roster = players
-        if ProcessInfo.processInfo.arguments.contains("-demoBroadcast") { selectedTab = .organize; openBroadcast = true }
         phase = .ready
         selectedTab = .organize
+        if ProcessInfo.processInfo.arguments.contains("-demoBroadcast") { openBroadcast = true }
+        if ProcessInfo.processInfo.arguments.contains("-demoNotifications") {
+            selectedTab = .profile; openNotifications = true
+            notificationPrefs = ["five_min": false]
+        }
 
         let args = ProcessInfo.processInfo.arguments
         if args.contains("-demoLobby") {

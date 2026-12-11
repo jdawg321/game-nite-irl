@@ -353,3 +353,17 @@ struct PushTests {
         #expect(Push.environment == "sandbox")
     }
 }
+
+@MainActor
+struct GameNotificationTests {
+    @Test func pingsStaySilentWhileAppIsOpen() {
+        #expect(Push.presentation(kind: "ping") == [])
+        #expect(Push.presentation(kind: "five_min") == [.banner, .list, .sound])
+        #expect(Push.presentation(kind: nil) == [.banner, .list, .sound])
+    }
+
+    @Test func settingsListMatchesServerKinds() {
+        #expect(NotificationsView.rows.map(\.id) == ["lobby", "reminder", "released", "ping", "five_min", "game_over", "find_confirm"])
+        #expect(NotificationsView.rows.filter(\.locked).map(\.id) == ["find_confirm"])
+    }
+}

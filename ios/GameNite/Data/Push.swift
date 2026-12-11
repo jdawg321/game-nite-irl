@@ -1,7 +1,8 @@
 import SwiftUI
 import UserNotifications
 
-/// Remote push notifications (broadcasts from the Game Nite admin).
+/// Remote push notifications: broadcasts from the Game Nite admin, and game
+/// notifications (lobby open, seekers released, pings, finds, 5 minutes left, game over).
 /// Apple hands the app a device token; we store it on the server against the
 /// signed-in account so the broadcast function can reach this phone.
 @MainActor
@@ -10,6 +11,8 @@ enum Push {
     static var token: String?
     /// Called whenever Apple gives us a (new) token.
     static var onToken: ((String) -> Void)?
+    /// Called when the player taps a notification, with its `kind`.
+    static var onOpen: ((String) -> Void)?
 
     /// Debug builds talk to Apple's sandbox; TestFlight/App Store builds to production.
     static var environment: String {
@@ -32,6 +35,11 @@ enum Push {
         UIApplication.shared.registerForRemoteNotifications()
     }
 
+    /// How a notification shows while the app is open.
+    nonisolated static func presentation(kind: String?) -> UNNotificationPresentationOptions {
+        kind == "ping" ? [] : [.banner, .list, .sound]
+    }
+
     static func hex(_ data: Data) -> String { data.map { String(format: "%02x", $0) }.joined() }
 }
 
@@ -39,6 +47,8 @@ final class AppDelegate: NSObject, UIApplicationDelegate, UNUserNotificationCent
     func application(_ application: UIApplication,
                      didFinishLaunchingWithOptions launchOptions: [UIApplication.LaunchOptionsKey: Any]? = nil) -> Bool {
         UNUserNotificationCenter.current().delegate = self
+        // Older builds scheduled a local "Seekers released" alert; the server sends it now.
+        UNUserNotificationCenter.current().removeAllPendingNotificationRequests()
         return true
     }
 
@@ -54,9 +64,16 @@ final class AppDelegate: NSObject, UIApplicationDelegate, UNUserNotificationCent
         print("Push registration failed: \(error.localizedDescription)")
     }
 
-    /// Show broadcasts as a banner even while the app is open.
+    /// Show notifications as a banner even while the app is open, except direction
+    /// pings: the open app already shows the ping arrow, so those only come through
+    /// when the phone is locked or the app is in the background.
     nonisolated func userNotificationCenter(_ center: UNUserNotificationCenter, willPresent notification: UNNotification)
         async -> UNNotificationPresentationOptions {
-        [.banner, .list, .sound]
+        Push.presentation(kind: notification.request.content.userInfo["kind"] as? String)
+    }
+
+    nonisolated func userNotificationCenter(_ center: UNUserNotificationCenter, didReceive response: UNNotificationResponse) async {
+        let kind = response.notification.request.content.userInfo["kind"] as? String ?? "broadcast"
+        await MainActor.run { Push.onOpen?(kind) }
     }
 }

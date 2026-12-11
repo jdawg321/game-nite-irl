@@ -236,7 +236,7 @@ struct LobbyView: View {
         }
         hereBusy = true
         defer { hereBusy = false }
-        await Notifier.requestPermission()
+        await Push.enable()
         guard let fix = await app.location.freshFix() else {
             hereMessage = "Couldn't get a GPS fix. Step into the open and try again."
             return

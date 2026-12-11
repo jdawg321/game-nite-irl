@@ -55,6 +55,19 @@ struct ProfileView: View {
                 }
 
                 NavigationLink {
+                    NotificationsView()
+                } label: {
+                    HStack {
+                        Label("Notifications", systemImage: "bell.badge")
+                        Spacer()
+                        Image(systemName: "chevron.right").font(.gn(.footnote, .bold)).foregroundStyle(Theme.muted)
+                    }
+                    .font(.gn(.subheadline, .semibold))
+                    .foregroundStyle(Theme.ink)
+                    .panel()
+                }
+
+                NavigationLink {
                     GPSTestView()
                 } label: {
                     HStack {
@@ -89,6 +102,10 @@ struct ProfileView: View {
         }
         .background(Theme.bg)
         .toolbar(.hidden, for: .navigationBar)
+        .navigationDestination(isPresented: Binding(get: { app.openNotifications },
+                                                    set: { app.openNotifications = $0 })) {
+            NotificationsView()
+        }
         }
         .confirmationDialog("Sign out of Game Nite?", isPresented: $confirmSignOut, titleVisibility: .visible) {
             Button("Sign out", role: .destructive) { Task { await app.signOut() } }
