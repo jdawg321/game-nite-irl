@@ -83,6 +83,7 @@ struct ProfileView: View {
 
                 VStack(alignment: .leading, spacing: 10) {
                     Link("Privacy policy", destination: AppConfig.privacyURL)
+                    Link("Help & support", destination: AppConfig.supportURL)
                     Text("Version \(Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "") (\(Bundle.main.object(forInfoDictionaryKey: "CFBundleVersion") as? String ?? ""))")
                         .font(.gn(.footnote)).foregroundStyle(Theme.muted)
                 }

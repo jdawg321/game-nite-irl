@@ -20,9 +20,10 @@ These are draft answers to paste into App Store Connect. Anything in [brackets] 
 **What to Test** (update for each build):
 > Build 0.1.x: sign in with Apple, set up your profile, join a game with a code or QR, and wait in the lobby. Organizers: create a game, set the start point, open the lobby and start. During a game, check that the timer, the map, the clue, and "I found them" all work, and that hiders get the confirmation prompt. Please report anything confusing, and anything about location accuracy or battery.
 
-**Feedback email:** [your feedback email]
+**Feedback email:** support@airemedys.com
 
-**Marketing URL:** leave blank. **Privacy Policy URL:** [public URL of web-legal/privacy.html; see Open items]
+**Marketing URL:** leave blank. **Privacy Policy URL:** https://game-nite-legal.vercel.app/privacy.html  
+**Support URL:** https://game-nite-legal.vercel.app/support.html
 
 ## Beta App Review Information
 **Contact:** [first name, last name, phone, email]
@@ -65,8 +66,8 @@ Tracking: **No.** The app doesn't track users across other companies' apps or we
 Not collected: contacts, photos, health, financial info, browsing history, diagnostics, advertising data.
 
 ## Open items (need you)
-1. **Privacy policy hosting.** App Store Connect needs a public URL for the privacy policy. The app currently links to GitHub Pages (`https://jdawg321.github.io/game-nite-irl/privacy.html`). That only works if the repo is public, or on a paid GitHub plan. Alternatives: a one-page Vercel site, or any domain you own. Tell me which, and I'll set it up and update the link in the app.
-2. **Support and feedback email.** Put it in the policy and in TestFlight.
+1. **Privacy policy hosting.** Done: `web-legal/` is deployed to Vercel (team Spartan Systems, project `game-nite-legal`) at https://game-nite-legal.vercel.app. To update, redeploy the three HTML files.
+2. **Support and feedback email.** support@airemedys.com is in the policy and support page. The mailbox or forwarding on airemedys.com still needs setting up.
 3. **Reviewer account.** Once Supabase is back:
    - I create a password user and mark it as an organizer.
    - You pick the password and paste it into App Store Connect only. Don't put it in the repo.
