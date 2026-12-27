@@ -29,13 +29,20 @@ These are draft answers to paste into App Store Connect. Anything in [brackets] 
 **Contact:** [first name, last name, phone, email]
 
 **Sign-in required:** Yes.
-- Username: [reviewer account email, e.g. review@your-domain]
-- Password: [create a strong password; see Open items]
+- Username: review@airemedys.com (organizer)
+- Password: [only Jordan has it; paste it straight into App Store Connect, never here]
+- Second player: review2@airemedys.com. Put this email and its password in the Review Notes where marked.
 
 **Review Notes:**
 > Game Nite is a real-world group game (Sardines) played outdoors by adults (18+). Players sign in with Apple. Because reviewers can't always use Sign in with Apple on review devices, we provide a password demo account. On the sign-in screen, tap the line "Game Nite is for players 18 and older" five times to show Reviewer sign-in, then use the credentials above.
 >
-> The demo account is an organizer. To try it, open the Organize tab and tap New game, then Create. Set "Use my location as the start point", then Open lobby, then Join as player. A real game needs at least two players on separate phones, so a second demo account is provided in the next note [optional second account email/password]. Profile → GPS test shows how location sampling works without starting a game.
+> The demo account is an organizer. A game needs two players on separate devices, so here is a second player account: review2@airemedys.com / [second password]. To play a full game:
+> 1. Device A (review@airemedys.com): Organize tab → New game. Set Type to Instant, tap the map to place the start point where you are, and lower "Minimum players" to 2. Tap Create.
+> 2. Tap Open lobby, then Join as player. Note the code at the top right (GN-XXXX).
+> 3. Device B (review2@airemedys.com): enter that code on the Events tab and join.
+> 4. Device A: start the game. One device is assigned hider and the other seeker. After the head start, the seeker taps "I found them" near the hider, and the hider confirms.
+>
+> With one device, you can still create a game, open its lobby and join it. Profile → GPS test shows how location sampling works without starting a game.
 >
 > Location: during an active game only, the app samples location about every 25 seconds, including in the background, to verify finds, warn players who leave the game area, and rank players. The system location indicator is shown while it runs, and tracking stops when the game ends, is paused, or is terminated. Location is never collected outside a game.
 >
@@ -68,8 +75,5 @@ Not collected: contacts, photos, health, financial info, browsing history, diagn
 ## Open items (need you)
 1. **Privacy policy hosting.** Done: `web-legal/` is deployed to Vercel (team Spartan Systems, project `game-nite-legal`) at https://game-nite-legal.vercel.app. To update, redeploy the three HTML files.
 2. **Support and feedback email.** support@airemedys.com is in the policy and support page. The mailbox or forwarding on airemedys.com still needs setting up.
-3. **Reviewer account.** Once Supabase is back:
-   - I create a password user and mark it as an organizer.
-   - You pick the password and paste it into App Store Connect only. Don't put it in the repo.
-   - A second reviewer account is optional.
+3. **Reviewer accounts.** Done (Dec 27, 2026): review@airemedys.com (organizer) and review2@airemedys.com (player), profiles filled in. A full two-player game was rehearsed with both on the server. Don't delete these accounts or change their passwords while a build is in review.
 4. **Name check.** If "Game Nite" is taken in App Store Connect, try "Game Nite IRL".
