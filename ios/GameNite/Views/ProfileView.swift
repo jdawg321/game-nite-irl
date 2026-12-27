@@ -20,7 +20,7 @@ struct ProfileView: View {
                         Text(app.profile?.displayName ?? "Player")
                             .font(.display(24, .black))
                         HStack(spacing: 6) {
-                            Pill(text: "18+ verified", tint: Theme.ok)
+                            Pill(text: "13+ confirmed", tint: Theme.ok)
                             if app.profile?.isOrganizer == true { Pill(text: "Organizer", tint: Theme.neon) }
                         }
                     }

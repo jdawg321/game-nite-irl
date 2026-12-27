@@ -3,14 +3,14 @@ import SwiftUI
 struct ProfileSetupView: View {
     @Environment(AppState.self) private var app
     @State private var name = ""
-    @State private var isAdult = false
+    @State private var ageOk = false
     @State private var agreed = false
     @State private var replay = false
     @State private var busy = false
     @FocusState private var nameFocused: Bool
 
     private var trimmed: String { name.trimmingCharacters(in: .whitespaces) }
-    private var canSave: Bool { (2...24).contains(trimmed.count) && isAdult && agreed && !busy }
+    private var canSave: Bool { (2...24).contains(trimmed.count) && ageOk && agreed && !busy }
 
     var body: some View {
         ScrollView {
@@ -33,10 +33,10 @@ struct ProfileSetupView: View {
                         .font(.gn(.footnote)).foregroundStyle(Theme.muted)
                 }
 
-                Toggle(isOn: $isAdult) {
+                Toggle(isOn: $ageOk) {
                     VStack(alignment: .leading, spacing: 2) {
-                        Text("I'm 18 or older").font(.gn(.body, .semibold))
-                        Text("Game Nite events are for adults only.").font(.gn(.footnote)).foregroundStyle(Theme.muted)
+                        Text("I'm 13 or older").font(.gn(.body, .semibold))
+                        Text("You need to be at least 13 to play.").font(.gn(.footnote)).foregroundStyle(Theme.muted)
                     }
                 }
                 .tint(Theme.neon)
@@ -70,7 +70,7 @@ struct ProfileSetupView: View {
                 Button(busy ? "Saving…" : "Continue") {
                     Task {
                         busy = true
-                        _ = await app.saveProfile(name: trimmed, isAdult: isAdult, replayConsent: replay)
+                        _ = await app.saveProfile(name: trimmed, ageOk: ageOk, replayConsent: replay)
                         busy = false
                     }
                 }
@@ -90,7 +90,7 @@ struct ProfileSetupView: View {
         .onAppear {
             if let p = app.profile {
                 name = p.displayName ?? ""
-                isAdult = p.isAdult
+                ageOk = p.ageOk || p.isAdult
                 agreed = p.rulesAckAt != nil
                 replay = p.replayConsent
             }

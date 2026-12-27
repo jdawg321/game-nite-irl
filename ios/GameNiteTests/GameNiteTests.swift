@@ -83,11 +83,13 @@ struct DecodingTests {
     }
 
     @Test func profileCompleteness() {
-        var p = Profile(id: UUID(), displayName: "Jordan", isAdult: true, rulesAckAt: .now, replayConsent: false, isOrganizer: false)
+        var p = Profile(id: UUID(), displayName: "Jordan", ageOk: true, rulesAckAt: .now, replayConsent: false, isOrganizer: false)
         #expect(p.isComplete)
-        p.isAdult = false
+        p.ageOk = false
         #expect(!p.isComplete)
-        p.isAdult = true; p.displayName = ""
+        p.isAdult = true // confirmed 18+ on an older build
+        #expect(p.isComplete)
+        p.ageOk = true; p.displayName = ""
         #expect(!p.isComplete)
     }
 

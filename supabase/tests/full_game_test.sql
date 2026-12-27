@@ -17,12 +17,12 @@ create function pg_temp.as_user(n int) returns void language sql as $$
     format('{"sub":"00000000-0000-0000-0000-00000000000%s","role":"authenticated"}', n), true);
 $$;
 
--- Users 1 = organizer (not playing), 2..5 = players. All 18+, rules agreed.
+-- Users 1 = organizer (not playing), 2..5 = players. All 13+, rules agreed.
 insert into auth.users(id, instance_id, aud, role, email)
 select ('00000000-0000-0000-0000-00000000000' || i)::uuid, '00000000-0000-0000-0000-000000000000',
        'authenticated', 'authenticated', 't' || i || '@test.local'
   from generate_series(1, 5) i;
-update public.profiles set display_name = 'Player ' || right(id::text, 1), is_adult = true, rules_ack_at = now(),
+update public.profiles set display_name = 'Player ' || right(id::text, 1), age_ok = true, rules_ack_at = now(),
        replay_consent = (right(id::text, 1) = '2')
  where id::text like '00000000-0000-0000-0000-00000000000_';
 update public.profiles set is_organizer = true where id = '00000000-0000-0000-0000-000000000001';

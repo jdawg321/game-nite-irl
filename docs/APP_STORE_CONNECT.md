@@ -15,7 +15,7 @@ These are draft answers to paste into App Store Connect. Anything in [brackets] 
 
 ## TestFlight › Test Information
 **Beta App Description** (outside testers see this):
-> Game Nite runs real-world group games around your city, starting with Sardines. One player hides, and everyone else searches. When a seeker finds the hiding spot, they quietly join it, until the last seeker finds the packed group. The app handles roles, timers, clues and find checks, so the organizer can focus on running a safe, fun night. You must be 18 or older.
+> Game Nite runs real-world group games around your city, starting with Sardines. One player hides, and everyone else searches. When a seeker finds the hiding spot, they quietly join it, until the last seeker finds the packed group. The app handles roles, timers, clues and find checks, so the organizer can focus on running a safe, fun night. You must be 13 or older.
 
 **What to Test** (update for each build):
 > Build 0.1.x: sign in with Apple, set up your profile, join a game with a code or QR, and wait in the lobby. Organizers: create a game, set the start point, open the lobby and start. During a game, check that the timer, the map, the clue, and "I found them" all work, and that hiders get the confirmation prompt. Please report anything confusing, and anything about location accuracy or battery.
@@ -34,7 +34,7 @@ These are draft answers to paste into App Store Connect. Anything in [brackets] 
 - Second player: review2@airemedys.com. Put this email and its password in the Review Notes where marked.
 
 **Review Notes:**
-> Game Nite is a real-world group game (Sardines) played outdoors by adults (18+). Players sign in with Apple. Because reviewers can't always use Sign in with Apple on review devices, we provide a password demo account. On the sign-in screen, tap the line "Game Nite is for players 18 and older" five times to show Reviewer sign-in, then use the credentials above.
+> Game Nite is a real-world group game (Sardines) played outdoors by players 13 and older. Players sign in with Apple. Because reviewers can't always use Sign in with Apple on review devices, we provide a password demo account. On the sign-in screen, tap the line "Game Nite is for players 13 and older" five times to show Reviewer sign-in, then use the credentials above.
 >
 > The demo account is an organizer. A game needs two players on separate devices, so here is a second player account: review2@airemedys.com / [second password]. To play a full game:
 > 1. Device A (review@airemedys.com): Organize tab → New game. Set Type to Instant, tap the map to place the start point where you are, and lower "Minimum players" to 2. Tap Create.
@@ -57,7 +57,7 @@ If Apple asks why the app uses background location:
 - `ITSAppUsesNonExemptEncryption` is already set to NO in the app, so builds skip the export compliance question.
 
 ## Age rating
-Answer **None** to every content question: no violence, mature themes, gambling, unrestricted web access or user-generated content beyond display names. Then use **Override to Higher Age Rating** and choose **18+**, because events are adults-only for safety.
+Answer **None** to every content question: no violence, mature themes, gambling, unrestricted web access or user-generated content beyond display names. Then use **Override to Higher Age Rating** and choose **13+** (or keep Apple's rating if it comes out higher), to match the app's minimum age. Don't put the app in the Kids category.
 
 ## App Privacy ("nutrition label")
 Tracking: **No.** The app doesn't track users across other companies' apps or websites.

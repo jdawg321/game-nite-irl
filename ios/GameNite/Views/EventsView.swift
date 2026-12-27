@@ -203,7 +203,7 @@ struct HeroGameCard: View {
                     .lineLimit(2)
                 Text([game.locationName.isEmpty ? nil : game.locationName, game.whenText].compactMap { $0 }.joined(separator: " · "))
                     .font(.gn(.subheadline)).foregroundStyle(Color(hex: 0xC9D1D9))
-                Text("Sardines · up to \(game.config.capacity) players · 18+")
+                Text("Sardines · up to \(game.config.capacity) players · 13+")
                     .font(.gn(.caption)).foregroundStyle(Theme.muted)
                 Button(action: action) {
                     Text(inGame ? "Go to game" : (game.status.isJoinable ? "Join game" : "In progress"))

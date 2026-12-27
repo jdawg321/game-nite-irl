@@ -86,7 +86,7 @@ struct SignInView: View {
                 }
                 }
 
-                Text("Game Nite is for players 18 and older.")
+                Text("Game Nite is for players 13 and older.")
                     .font(.gn(.footnote))
                     .foregroundStyle(Theme.muted)
                     .onTapGesture { reviewerTaps += 1 }

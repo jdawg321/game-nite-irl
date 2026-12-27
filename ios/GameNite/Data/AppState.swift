@@ -168,16 +168,16 @@ final class AppState {
 
     struct ProfileUpdate: Encodable {
         let display_name: String
-        let is_adult: Bool
+        let age_ok: Bool
         let rules_ack_at: Date
         let replay_consent: Bool
     }
 
-    func saveProfile(name: String, isAdult: Bool, replayConsent: Bool) async -> Bool {
+    func saveProfile(name: String, ageOk: Bool, replayConsent: Bool) async -> Bool {
         guard let userId else { return false }
         do {
             try await supabase.from("profiles")
-                .update(ProfileUpdate(display_name: name, is_adult: isAdult,
+                .update(ProfileUpdate(display_name: name, age_ok: ageOk,
                                       rules_ack_at: profile?.rulesAckAt ?? Date(), replay_consent: replayConsent))
                 .eq("id", value: userId).execute()
             await loadProfile()
@@ -542,7 +542,7 @@ final class AppState {
     private func loadDemo() {
         let me = UUID()
         userId = me
-        profile = Profile(id: me, displayName: "Jordan", isAdult: true, rulesAckAt: .now, replayConsent: true, isOrganizer: true)
+        profile = Profile(id: me, displayName: "Jordan", ageOk: true, rulesAckAt: .now, replayConsent: true, isOrganizer: true)
         isAdmin = true
         var cfg = GameConfig()
         cfg.minPlayers = 4
@@ -565,6 +565,7 @@ final class AppState {
         phase = .ready
         selectedTab = .organize
         if ProcessInfo.processInfo.arguments.contains("-demoBroadcast") { openBroadcast = true }
+        if ProcessInfo.processInfo.arguments.contains("-demoSetup") { profile = nil; phase = .needsProfile; return }
         if ProcessInfo.processInfo.arguments.contains("-demoNotifications") {
             selectedTab = .profile; openNotifications = true
             notificationPrefs = ["five_min": false]

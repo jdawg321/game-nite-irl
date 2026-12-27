@@ -26,7 +26,10 @@ enum PlayerStatus: String, Codable { case joined, left, removed }
 struct Profile: Codable, Equatable {
     let id: UUID
     var displayName: String?
-    var isAdult: Bool
+    /// Confirmed 13 or older.
+    var ageOk: Bool
+    /// Confirmed 18 or older, back when the app was adults-only. No longer asked.
+    var isAdult = false
     var rulesAckAt: Date?
     var replayConsent: Bool
     var isOrganizer: Bool
@@ -34,13 +37,14 @@ struct Profile: Codable, Equatable {
     enum CodingKeys: String, CodingKey {
         case id
         case displayName = "display_name"
+        case ageOk = "age_ok"
         case isAdult = "is_adult"
         case rulesAckAt = "rules_ack_at"
         case replayConsent = "replay_consent"
         case isOrganizer = "is_organizer"
     }
 
-    var isComplete: Bool { isAdult && rulesAckAt != nil && !(displayName ?? "").isEmpty }
+    var isComplete: Bool { (ageOk || isAdult) && rulesAckAt != nil && !(displayName ?? "").isEmpty }
 }
 
 /// Organizer-set rules (PRD §5). Unknown or missing keys fall back to defaults.
