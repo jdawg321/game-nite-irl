@@ -11,8 +11,8 @@ enum Push {
     static var token: String?
     /// Called whenever Apple gives us a (new) token.
     static var onToken: ((String) -> Void)?
-    /// Called when the player taps a notification, with its `kind`.
-    static var onOpen: ((String) -> Void)?
+    /// Called when the player taps a notification, with its `kind` and game.
+    static var onOpen: ((String, UUID?) -> Void)?
 
     /// Debug builds talk to Apple's sandbox; TestFlight/App Store builds to production.
     static var environment: String {
@@ -73,7 +73,9 @@ final class AppDelegate: NSObject, UIApplicationDelegate, UNUserNotificationCent
     }
 
     nonisolated func userNotificationCenter(_ center: UNUserNotificationCenter, didReceive response: UNNotificationResponse) async {
-        let kind = response.notification.request.content.userInfo["kind"] as? String ?? "broadcast"
-        await MainActor.run { Push.onOpen?(kind) }
+        let info = response.notification.request.content.userInfo
+        let kind = info["kind"] as? String ?? "broadcast"
+        let gameId = (info["game_id"] as? String).flatMap(UUID.init(uuidString:))
+        await MainActor.run { Push.onOpen?(kind, gameId) }
     }
 }

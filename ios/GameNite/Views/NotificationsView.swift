@@ -2,7 +2,7 @@ import SwiftUI
 import UserNotifications
 
 /// Profile → Notifications: one switch per kind of game notification.
-/// Find to confirm is always on (a seeker is waiting on you), so it shows a locked switch.
+/// Find to confirm and safety reports are always on, so they show locked switches.
 struct NotificationsView: View {
     @Environment(AppState.self) private var app
     @Environment(\.scenePhase) private var scenePhase
@@ -23,6 +23,7 @@ struct NotificationsView: View {
         Row(id: "five_min", title: "5 minutes left", detail: "Last call before time runs out"),
         Row(id: "game_over", title: "Game over", detail: "When the game ends, with the reveal"),
         Row(id: "find_confirm", title: "Find to confirm", detail: "Always on. A seeker is waiting on you.", locked: true),
+        Row(id: "incident", title: "Safety reports", detail: "Always on. Replies to your reports, and players' reports if you organize.", locked: true),
     ]
 
     var body: some View {

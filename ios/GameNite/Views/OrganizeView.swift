@@ -42,6 +42,8 @@ struct OrganizeView: View {
                         .buttonStyle(.plain)
                     }
 
+                    ForEach(app.safety.organizerReports) { OrganizerReportCard(item: $0) }
+
                     if store.games.isEmpty {
                         Text("No games yet. Create one to get a join code and QR.")
                             .font(.gn(.subheadline)).foregroundStyle(Theme.muted)
@@ -89,10 +91,19 @@ struct OrganizeView: View {
             }
         }
         .task { await reload() }
+        .task(id: app.organizerGameToOpen) {
+            guard let id = app.organizerGameToOpen else { return }
+            if !store.games.contains(where: { $0.id == id }) { await reload() }
+            guard !Task.isCancelled else { return }
+            creating = false
+            if store.games.contains(where: { $0.id == id }) { path = [id] }
+            app.organizerGameToOpen = nil
+        }
     }
 
     private func reload() async {
         if let id = app.myUserId { await store.loadGames(organizerId: id) }
+        if app.isAdmin { await app.safety.loadOrganizerReports() }
     }
 }
 
@@ -164,6 +175,13 @@ struct OrganizerGameView: View {
                 VStack(spacing: 0) {
                     ScrollView {
                         VStack(alignment: .leading, spacing: 14) {
+                            ForEach(app.safety.active(in: gameId)) { i in
+                                IncidentCard(incident: i, game: game) {
+                                    // Shown to every player, so it never says who or why.
+                                    pauseReason = "Safety check. Stay where you are."
+                                    pausing = true
+                                }
+                            }
                             gameCard(game)
                             if playing { fairPlayNote }
                             Picker("Section", selection: $section) {
@@ -186,7 +204,7 @@ struct OrganizerGameView: View {
                         .padding(.horizontal, 20)
                         .padding(.vertical, 12)
                     }
-                    .refreshable { await store.loadDetail() }
+                    .refreshable { await store.loadDetail(); await app.safety.loadIncidents() }
                     actionBar(game)
                 }
             } else {
@@ -199,6 +217,7 @@ struct OrganizerGameView: View {
         .task {
             if let g = store.games.first(where: { $0.id == gameId }) { await store.open(g) }
             if let g = game { draft = g.config; radius = g.boundaryM ?? 600 }
+            await app.safety.loadIncidents()
         }
         .onChange(of: game?.config) { _, new in if let new { draft = new } }
         .onDisappear { Task { await store.close() } }
@@ -536,6 +555,12 @@ struct OrganizerGameView: View {
 
     private var logSection: some View {
         VStack(alignment: .leading, spacing: 0) {
+            let closed = app.safety.incidents.filter { $0.gameId == gameId && !$0.status.isActive }
+            if !closed.isEmpty {
+                SectionLabel(text: "Reports")
+                ForEach(closed) { ClosedIncidentRow(incident: $0); Divider().overlay(Theme.surface2) }
+                SectionLabel(text: "Actions").padding(.top, 16)
+            }
             if store.audit.isEmpty {
                 Text("No actions yet.").font(.gn(.subheadline)).foregroundStyle(Theme.muted).padding(.vertical, 12)
             }

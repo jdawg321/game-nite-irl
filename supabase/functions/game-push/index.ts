@@ -62,8 +62,12 @@ Deno.serve(async (req) => {
     kind: m.kind,
     game_id: m.game_id,
   });
-  // Pings only matter for a minute; don't deliver them late.
-  const expiration = m.kind === "ping" ? String(Math.floor(Date.now() / 1000) + 60) : "0";
+  // Pings only matter for a minute; don't deliver them late. Safety alerts keep trying
+  // for an hour if the phone is offline, and never replace each other on the lock screen.
+  const safety = ["incident", "incident_update", "organizer_report"].includes(m.kind);
+  const now = Math.floor(Date.now() / 1000);
+  const expiration = m.kind === "ping" ? String(now + 60) : safety ? String(now + 3600) : "0";
+  const collapseId = safety ? m.id : `${m.kind}-${m.game_id ?? ""}`.slice(0, 64);
   let sent = 0, failed = 0;
   const dead: string[] = [];
   const reasons = new Set<string>();
@@ -78,7 +82,7 @@ Deno.serve(async (req) => {
           "apns-push-type": "alert",
           "apns-priority": "10",
           "apns-expiration": expiration,
-          "apns-collapse-id": `${m.kind}-${m.game_id ?? ""}`.slice(0, 64),
+          "apns-collapse-id": collapseId,
           "content-type": "application/json",
         },
         body: payload,

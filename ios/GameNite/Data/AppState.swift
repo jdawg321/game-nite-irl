@@ -32,6 +32,10 @@ final class AppState {
     let gpsTest = GPSTestLog()
     /// The live game engine (GPS, map, clues, finds, results).
     let live: LiveGameStore
+    /// Incident reports (the shield button) for players and organizers.
+    let safety: SafetyStore
+    /// A game to open on the Organize tab (from an incident alert or notification).
+    var organizerGameToOpen: UUID?
 
     enum Tab: Hashable { case events, game, organize, profile }
 
@@ -54,11 +58,19 @@ final class AppState {
 
     init() {
         live = LiveGameStore(location: location)
+        safety = SafetyStore(location: location)
+        safety.report = { [weak self] error in self?.report(error) }
         live.report = { [weak self] error in self?.report(error) }
         Push.onToken = { [weak self] token in Task { await self?.registerDevice(token) } }
         // Tapping a game notification opens the Game tab (Game over lands on the reveal there).
-        Push.onOpen = { [weak self] kind in
+        Push.onOpen = { [weak self] kind, gameId in
             guard let self, kind != "broadcast" else { return }
+            if kind == "organizer_report" {
+                self.selectedTab = .organize
+                Task { await self.safety.loadOrganizerReports() }
+                return
+            }
+            if kind == "incident", let gameId { self.openOrganizerGame(gameId); return }
             self.selectedTab = .game
             Task { await self.loadCurrent() }
         }
@@ -67,6 +79,23 @@ final class AppState {
             await self?.loadGames()
             await self?.loadCurrent()
         }
+    }
+
+    /// Jumps to a game's controls on the Organize tab, with its newest reports.
+    func openOrganizerGame(_ id: UUID) {
+        organizerGameToOpen = id
+        selectedTab = .organize
+        Task { await safety.loadIncidents() }
+    }
+
+    /// The oldest unanswered report, unless you're already looking at that game's controls.
+    var incidentToShow: Incident? {
+        guard isOrganizer else { return nil }
+        return safety.unanswered.first { !(selectedTab == .organize && organizer.selected?.id == $0.gameId) }
+    }
+
+    private var organizingLiveGame: Bool {
+        isOrganizer && games.contains { $0.organizerId == userId && !$0.status.isJoinable && !$0.status.isOver }
     }
 
     var me: Player? { roster.first { $0.userId == userId } }
@@ -110,6 +139,8 @@ final class AppState {
         roster = []
         myRole = nil
         organizer.reset()
+        safety.stop()
+        organizerGameToOpen = nil
         stopPolling()
         phase = .signedOut
         Task {
@@ -224,6 +255,14 @@ final class AppState {
     func refreshAll() async {
         await loadGames()
         await loadCurrent()
+        safety.start(
+            myGame: { [weak self] in
+                guard let g = self?.current, !g.status.isJoinable, !g.status.isOver else { return nil }
+                return g.id
+            },
+            organizing: { [weak self] in self?.organizingLiveGame ?? false })
+        if isOrganizer { await safety.loadIncidents(quiet: true) }
+        if isAdmin { await safety.loadOrganizerReports() }
         await listenToList()
     }
 
@@ -555,6 +594,7 @@ final class AppState {
         players.insert(Player(gameId: game.id, userId: me, status: .joined, ready: true, volunteer: false,
                               joinedAt: .now, profile: PlayerName(displayName: "Jordan")), at: 0)
         organizer.demo = true
+        safety.demo = true
         organizer.games = [game]
         organizer.roster = players
         organizer.audit = [AuditEntry(id: 2, action: "open_lobby", detail: nil, at: .now),
@@ -660,6 +700,34 @@ final class AppState {
                 self.live.ping = PingInfo(enabled: true, nextAt: .now.addingTimeInterval(134))
             }
             selectedTab = .game
+
+            // -demoReport opens the sheet, -demoReportSent / -demoOnTheWay show a sent report,
+            // -demoPaused / -demoEmergency pause it, -demoIncident shows the organizer's side.
+            if args.contains("-demoPaused") || args.contains("-demoEmergency") {
+                current?.status = .paused
+                current?.emergency = args.contains("-demoEmergency")
+                current?.pauseReason = "Safety check. Stay where you are."
+            }
+            let coming = args.contains("-demoOnTheWay")
+            if args.contains("-demoReportSent") || coming {
+                safety.mine = MyIncident(id: UUID(), kind: .hurt, note: nil, status: coming ? .responding : .open,
+                                         createdAt: .now.addingTimeInterval(-90), alertedAt: .now.addingTimeInterval(-90),
+                                         hasLocation: true, organizer: "Lucas")
+            }
+            safety.canReportOrganizer = true
+            if args.contains("-demoReport") { safety.openSheet(current!) }
+            if args.contains("-demoIncident") {
+                current?.organizerId = me
+                organizer.games = [current!]
+                safety.incidents = [
+                    Incident(id: UUID(), gameId: game.id, reporterName: "Maya", kind: .hurt, note: "Twisted ankle, can't walk on it",
+                             status: .open, lat: 40.2346, lng: -111.6574, accuracyM: 6, locatedAt: .now.addingTimeInterval(-8),
+                             createdAt: .now.addingTimeInterval(-20)),
+                    Incident(id: UUID(), gameId: game.id, reporterName: "Theo", kind: .unsafe, note: nil, status: .handled,
+                             lat: nil, lng: nil, createdAt: .now.addingTimeInterval(-540), closedAt: .now.addingTimeInterval(-400)),
+                ]
+                if args.contains("-demoIncidentOpen") { openOrganizerGame(game.id) }
+            }
         }
     }
     #endif

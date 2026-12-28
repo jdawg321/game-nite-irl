@@ -26,6 +26,7 @@ struct LiveGameView: View {
                     Banner(icon: "exclamationmark.triangle.fill", text: "You're outside the game area. Head back toward the start.", tint: Theme.warn)
                 }
                 Spacer()
+                if !paused { ShieldButton(game: game).frame(maxWidth: .infinity, alignment: .trailing) }
                 bottomPanel
             }
             .padding(.horizontal, 14)
@@ -44,7 +45,13 @@ struct LiveGameView: View {
                     }
             }
 
-            if paused { PausedOverlay(game: game) }
+            if paused {
+                PausedOverlay(game: game)
+                // Help stays one tap away while the game is stopped.
+                ShieldButton(game: game)
+                    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottomTrailing)
+                    .padding(.horizontal, 14).padding(.bottom, 20)
+            }
         }
         .background(Theme.bg)
     }

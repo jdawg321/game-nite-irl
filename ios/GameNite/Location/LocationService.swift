@@ -43,6 +43,14 @@ enum Geo {
         let h = sin(dLat / 2) * sin(dLat / 2) + cos(la1) * cos(la2) * sin(dLon / 2) * sin(dLon / 2)
         return 2 * r * asin(min(1, sqrt(h)))
     }
+
+    /// Compass bearing from a to b, in degrees clockwise from true north (0..<360).
+    static func bearing(_ a: CLLocationCoordinate2D, _ b: CLLocationCoordinate2D) -> Double {
+        let la1 = a.latitude * .pi / 180, la2 = b.latitude * .pi / 180
+        let dLon = (b.longitude - a.longitude) * .pi / 180
+        let deg = atan2(sin(dLon) * cos(la2), cos(la1) * sin(la2) - sin(la1) * cos(la2) * cos(dLon)) * 180 / .pi
+        return (deg + 360).truncatingRemainder(dividingBy: 360)
+    }
 }
 
 /// Samples location every ~25 s while a game (or the GPS test) is running,

@@ -63,23 +63,28 @@ struct RootView: View {
             case .needsProfile:
                 ProfileSetupView()
             case .ready:
-                TabView(selection: $app.selectedTab) {
-                    EventsView()
-                        .tabItem { Label("Events", systemImage: "calendar") }
-                        .tag(AppState.Tab.events)
-                    GameView()
-                        .tabItem { Label("Game", systemImage: "location.north.circle") }
-                        .tag(AppState.Tab.game)
-                        .badge(app.current != nil && !(app.current?.status.isOver ?? true) ? "•" : nil)
-                    if app.isOrganizer {
-                        OrganizeView()
-                            .tabItem { Label("Organize", systemImage: "slider.horizontal.3") }
-                            .tag(AppState.Tab.organize)
+                VStack(spacing: 0) {
+                    IncidentAlertBar()
+                    TabView(selection: $app.selectedTab) {
+                        EventsView()
+                            .tabItem { Label("Events", systemImage: "calendar") }
+                            .tag(AppState.Tab.events)
+                        GameView()
+                            .tabItem { Label("Game", systemImage: "location.north.circle") }
+                            .tag(AppState.Tab.game)
+                            .badge(app.current != nil && !(app.current?.status.isOver ?? true) ? "•" : nil)
+                        if app.isOrganizer {
+                            OrganizeView()
+                                .tabItem { Label("Organize", systemImage: "slider.horizontal.3") }
+                                .tag(AppState.Tab.organize)
+                        }
+                        ProfileView()
+                            .tabItem { Label("Profile", systemImage: "person.crop.circle") }
+                            .tag(AppState.Tab.profile)
                     }
-                    ProfileView()
-                        .tabItem { Label("Profile", systemImage: "person.crop.circle") }
-                        .tag(AppState.Tab.profile)
                 }
+                .animation(.snappy, value: app.incidentToShow?.id)
+                .sheet(item: Binding(get: { app.safety.sheetGame }, set: { app.safety.sheetGame = $0 })) { game in IncidentSheet(game: game) }
             }
         }
         .foregroundStyle(Theme.ink)

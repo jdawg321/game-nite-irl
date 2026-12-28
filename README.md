@@ -36,4 +36,6 @@ See `docs/TESTFLIGHT_PLAN.md`.
 - Organizer tools in the app (Organize tab), private roles.
 - Stage 2: GPS sampling (foreground + background), live map by role, timeline, clues, finds, review queue, pause/emergency pause, results. Profile → GPS test.
 - Stage 4 groundwork: in-app account deletion, reviewer sign-in, App Store Connect drafts (`docs/APP_STORE_CONNECT.md`).
-- Not yet: Stage 3 safety alerts/incident reports/push notifications/replay viewer.
+- Push: admin broadcasts and in-game notifications.
+- Incident reports: shield button on the game map → the organizer gets a push and a card with the player's live location; "Report the organizer" goes to Game Nite admins instead (hidden when the organizer is the only admin). Checks: `supabase/tests/incidents_test.sql`.
+- Not yet: GPS-loss alerts, replay viewer.

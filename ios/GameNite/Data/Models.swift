@@ -132,8 +132,10 @@ struct Game: Codable, Identifiable, Equatable {
     var pausedAt: Date?
     var pauseReason: String?
     var emergency: Bool?
+    var organizerId: UUID?
 
     enum CodingKeys: String, CodingKey {
+        case organizerId = "organizer_id"
         case id, title, kind, status, config, emergency
         case configVersion = "config_version"
         case startLat = "start_lat"

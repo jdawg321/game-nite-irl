@@ -365,7 +365,60 @@ struct GameNotificationTests {
     }
 
     @Test func settingsListMatchesServerKinds() {
-        #expect(NotificationsView.rows.map(\.id) == ["lobby", "reminder", "released", "ping", "five_min", "game_over", "find_confirm"])
-        #expect(NotificationsView.rows.filter(\.locked).map(\.id) == ["find_confirm"])
+        #expect(NotificationsView.rows.map(\.id) == ["lobby", "reminder", "released", "ping", "five_min", "game_over", "find_confirm", "incident"])
+        #expect(NotificationsView.rows.filter(\.locked).map(\.id) == ["find_confirm", "incident"])
+    }
+}
+
+// MARK: - Incident reports
+
+@MainActor
+struct IncidentTests {
+    private let start = (lat: 40.2338, lng: -111.6585)
+
+    private func game() -> Game {
+        Game(id: UUID(), title: "T", kind: "instant", locationName: "", joinCode: "GN-AAAA", status: .active,
+             config: GameConfig(), startLat: start.lat, startLng: start.lng)
+    }
+
+    private func incident(lat: Double?, lng: Double?, status: IncidentStatus = .open, at: Date = .now, game: UUID = UUID()) -> Incident {
+        Incident(id: UUID(), gameId: game, reporterName: "Maya", kind: .hurt, status: status, lat: lat, lng: lng, createdAt: at)
+    }
+
+    @Test func kindsMatchTheServer() {
+        #expect(IncidentKind.allCases.map(\.rawValue) == ["hurt", "uncomfortable", "unsafe", "lost", "other"])
+    }
+
+    @Test func whereTextSaysHowFarAndWhichWay() {
+        #expect(incident(lat: start.lat, lng: -111.6573).whereText(game()) == "Maya · 330 ft east of the start")
+        #expect(incident(lat: start.lat, lng: start.lng).whereText(game()) == "Maya · at the start point")
+        #expect(incident(lat: nil, lng: nil).whereText(game()) == "Maya · location unknown")
+    }
+
+    @Test func unansweredReportsComeOldestFirst() {
+        let store = SafetyStore(location: LocationService())
+        let gid = UUID()
+        let old = incident(lat: nil, lng: nil, at: .now.addingTimeInterval(-60), game: gid)
+        let new = incident(lat: nil, lng: nil, game: gid)
+        store.incidents = [new, incident(lat: nil, lng: nil, status: .responding, game: gid), old, incident(lat: nil, lng: nil, status: .handled, game: gid)]
+        #expect(store.unanswered.map(\.id) == [old.id, new.id])
+        #expect(store.active(in: gid).count == 3)
+        #expect(store.active(in: UUID()).isEmpty)
+    }
+
+    @Test func decodesServerStatusAndAlertsAgainAfterAMinute() throws {
+        let json = #"{"id":"8f14e45f-ceea-467f-a8d9-1c1b2d3e4f50","kind":"hurt","note":null,"status":"open","created_at":"2026-12-27T20:00:00Z","alerted_at":"2026-12-27T20:00:00Z","has_location":true,"organizer":"Lucas"}"#
+        let d = JSONDecoder(); d.dateDecodingStrategy = .iso8601
+        var m = try d.decode(MyIncident.self, from: Data(json.utf8))
+        #expect(!m.canAlertAgain(now: m.alertedAt.addingTimeInterval(59)))
+        #expect(m.canAlertAgain(now: m.alertedAt.addingTimeInterval(60)))
+        m.status = .responding
+        #expect(!m.canAlertAgain(now: m.alertedAt.addingTimeInterval(600)))
+    }
+
+    @Test func slowSendsGiveUp() async {
+        await #expect(throws: SafetyStore.TimedOut.self) {
+            try await SafetyStore.withTimeout(0.05) { try await Task.sleep(for: .seconds(5)) }
+        }
     }
 }
