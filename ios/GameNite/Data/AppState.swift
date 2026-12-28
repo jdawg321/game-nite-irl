@@ -691,7 +691,8 @@ final class AppState {
                 VisiblePosition(userId: UUID(), displayName: "Maya", lat: 40.2329, lng: -111.6571, accuracyM: 9,
                                 recordedAt: .now.addingTimeInterval(-140), stale: true, grp: "seeker", outOfBounds: false),
             ]
-            self.live.lastReportAt = .now.addingTimeInterval(-12)
+            self.live.lastReportAt = .now.addingTimeInterval(args.contains("-demoOffline") ? -140 : -12)
+            self.live.offline = args.contains("-demoOffline")
             if args.contains("-demoPing") {
                 self.live.ping = PingInfo(enabled: true, firedAt: .now.addingTimeInterval(-3),
                                           activeUntil: .now.addingTimeInterval(12),

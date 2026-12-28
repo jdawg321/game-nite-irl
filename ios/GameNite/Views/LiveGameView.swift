@@ -8,6 +8,7 @@ struct LiveGameView: View {
     @Environment(AppState.self) private var app
     @State private var camera: MapCameraPosition = .userLocation(fallback: .automatic)
     @State private var cameraSet = false
+    @Namespace private var mapScope
 
     private var live: LiveGameStore { app.live }
     private var clue: Clue? { live.clue }
@@ -22,9 +23,13 @@ struct LiveGameView: View {
             VStack(spacing: 10) {
                 PhaseHeader(game: game, hiding: hiding)
                 if !app.location.canTrack { LocationNeededCard() }
+                if live.offline {
+                    Banner(icon: "wifi.slash", text: "No connection. Reconnecting… The clock keeps running.", tint: Theme.warn)
+                }
                 if live.outOfBounds && !paused {
                     Banner(icon: "exclamationmark.triangle.fill", text: "You're outside the game area. Head back toward the start.", tint: Theme.warn)
                 }
+                if !paused { mapButtons }
                 Spacer()
                 if !paused { ShieldButton(game: game).frame(maxWidth: .infinity, alignment: .trailing) }
                 bottomPanel
@@ -54,12 +59,30 @@ struct LiveGameView: View {
             }
         }
         .background(Theme.bg)
+        .mapScope(mapScope)
+        .sensoryFeedback(.impact(weight: .heavy), trigger: seekersOut) { old, new in !old && new }
+    }
+
+    /// Flips once when seekers are released, so phones buzz together.
+    private var seekersOut: Bool {
+        ["proximity", "area", "periodic_hidden", "no_signal"].contains(clue?.mode ?? "")
     }
 
     // MARK: Map
 
+    /// Below the timer, clear of the status bar.
+    private var mapButtons: some View {
+        VStack(spacing: 8) {
+            MapUserLocationButton(scope: mapScope)
+            MapPitchToggle(scope: mapScope)
+            MapCompass(scope: mapScope)
+        }
+        .buttonBorderShape(.circle)
+        .frame(maxWidth: .infinity, alignment: .trailing)
+    }
+
     private var map: some View {
-        Map(position: $camera) {
+        Map(position: $camera, scope: mapScope) {
             if let lat = game.startLat, let lng = game.startLng {
                 let start = CLLocationCoordinate2D(latitude: lat, longitude: lng)
                 MapCircle(center: start, radius: CLLocationDistance(game.boundaryM ?? 600))
@@ -86,7 +109,7 @@ struct LiveGameView: View {
             UserAnnotation()
         }
         .mapStyle(.standard(elevation: .realistic, emphasis: .muted, pointsOfInterest: .excludingAll))
-        .mapControls { MapUserLocationButton(); MapCompass(); MapPitchToggle() }
+        .mapControlVisibility(.hidden)
         .overlay { MapTreatmentLayer() }
         .onAppear {
             // Tilted 3D view over the game area so buildings read in depth.
@@ -108,8 +131,16 @@ struct LiveGameView: View {
                 seekerPanel
             }
             if let last = live.lastReportAt {
-                Text("Location shared \(last.formatted(.relative(presentation: .numeric)))")
-                    .font(.gn(.caption2)).foregroundStyle(Theme.muted)
+                TimelineView(.periodic(from: .now, by: 5)) { ctx in
+                    if LiveGameStore.isStale(last, now: ctx.date), !paused {
+                        Label("Your location hasn't sent since \(last.formatted(date: .omitted, time: .shortened)). Check your signal.",
+                              systemImage: "wifi.exclamationmark")
+                            .font(.gn(.caption, .bold)).foregroundStyle(Theme.warn)
+                    } else {
+                        Text("Location shared \(last.formatted(.relative(presentation: .numeric)))")
+                            .font(.gn(.caption2)).foregroundStyle(Theme.muted)
+                    }
+                }
             }
         }
         .padding(14)
@@ -219,13 +250,18 @@ struct PhaseHeader: View {
             if let target = phase.target {
                 Text(Self.clock(target.timeIntervalSince(now)))
                     .font(.display(22, .heavy).monospacedDigit())
-                    .foregroundStyle(Theme.neon)
+                    .foregroundStyle(isLastMinute(phase, target: target, now: now) ? Theme.warn : Theme.neon)
                     .contentTransition(.numericText())
             }
         }
         .padding(.horizontal, 14).padding(.vertical, 10)
         .background(.ultraThinMaterial, in: Capsule())
         .overlay(Capsule().strokeBorder(Theme.line, lineWidth: 1))
+    }
+
+    private func isLastMinute(_ phase: GamePhase, target: Date, now: Date) -> Bool {
+        if case .seeking = phase { return target.timeIntervalSince(now) <= 60 }
+        return false
     }
 
     static func label(_ phase: GamePhase) -> String {
@@ -425,6 +461,12 @@ struct ResultsView: View {
                 }
                 .panel()
 
+                if let mine {
+                    ShareLink(item: Self.shareText(mine, game: game)) {
+                        Label("Share my result", systemImage: "square.and.arrow.up")
+                    }
+                    .buttonStyle(.secondary)
+                }
                 Button("Done") { Task { await app.dismissCurrent() } }
                     .buttonStyle(.cta)
                 Text("Clears this game from your Game tab.")
@@ -435,6 +477,17 @@ struct ResultsView: View {
             .padding(.bottom, 32)
         }
         .refreshable { await app.live.loadResults(game.id) }
+    }
+
+    /// Only your own result: no other names, no places on a map.
+    static func shareText(_ r: ResultRow, game: Game) -> String {
+        let how: String
+        switch r.category {
+        case "hider": how = "I was the hider"
+        case "found": how = "I found the hiders and came " + (r.place.map { (r.shared ? "tied for " : "") + Ordinal.string($0) } ?? "in")
+        default: how = r.bestDistanceM.map { "I got within \(Dist.text($0)) of the hiders" } ?? "I played"
+        }
+        return "\(how) at \(game.title) on Game Nite."
     }
 
     private func yourResult(_ r: ResultRow) -> some View {

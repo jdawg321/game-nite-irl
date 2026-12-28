@@ -16,6 +16,8 @@ final class LiveGameStore {
     var results: [ResultRow] = []
     var outOfBounds = false
     var lastReportAt: Date?
+    /// Phones report about every 25 s, so 90 s of silence means something's wrong.
+    static func isStale(_ last: Date, now: Date = .now) -> Bool { now.timeIntervalSince(last) > 90 }
     var findBusy = false
     /// Short message after a find attempt ("Keep looking", "Waiting for…").
     var findMessage: String?
@@ -26,6 +28,19 @@ final class LiveGameStore {
     var revealLoaded = false
 
     var report: (Error) -> Void = { _ in }
+
+    /// The last background update couldn't reach the server. Shown as a banner, never an alert.
+    var offline = false
+
+    nonisolated static func isConnectionProblem(_ error: Error) -> Bool {
+        (error as NSError).domain == NSURLErrorDomain
+    }
+
+    /// For updates that repeat by themselves: a dropped signal shows the banner, anything else is reported.
+    private func reportBackground(_ error: Error) {
+        guard !(error is CancellationError), (error as? URLError)?.code != .cancelled else { return }
+        if Self.isConnectionProblem(error) { offline = true } else { report(error) }
+    }
 
     private let location: LocationService
     private var gameId: UUID?
@@ -70,7 +85,7 @@ final class LiveGameStore {
         channel = nil
         gameId = nil
         positions = []; clue = nil; toConfirm = []; myFind = nil; results = []
-        outOfBounds = false; findMessage = nil
+        outOfBounds = false; findMessage = nil; offline = false; lastReportAt = nil
         ping = nil; reveal = nil; revealLoaded = false
         pingTask?.cancel(); pingTask = nil; pingScheduledFor = nil
     }
@@ -102,7 +117,7 @@ final class LiveGameStore {
         let ch = supabase.channel("live-\(gid.uuidString.lowercased())")
         let changes = ch.postgresChange(AnyAction.self, table: "finds",
                                         filter: .eq("game_id", value: gid.uuidString.lowercased()))
-        do { try await ch.subscribeWithError() } catch { report(error) }
+        do { try await ch.subscribeWithError() } catch { reportBackground(error) }
         channel = ch
         channelTask = Task { [weak self] in
             for await _ in changes { await self?.refreshFinds(gid) }
@@ -128,8 +143,9 @@ final class LiveGameStore {
                 gid: gid, lat: sample.latitude, lng: sample.longitude,
                 accuracy_m: sample.accuracy, recorded_at: sample.recordedAt)).execute().value
             lastReportAt = .now
+            offline = false
             outOfBounds = reply.out_of_bounds ?? false
-        } catch { report(error) }
+        } catch { reportBackground(error) }
     }
 
     func refresh(_ gid: UUID) async {
@@ -140,9 +156,10 @@ final class LiveGameStore {
             let (pos, clue) = try await (p, c)
             positions = pos
             self.clue = clue
+            offline = false
             await loadPing(gid)
             if let me = pos.first(where: { $0.grp == "me" }) { outOfBounds = me.outOfBounds }
-        } catch { report(error) }
+        } catch { reportBackground(error) }
         await refreshFinds(gid)
     }
 
@@ -157,7 +174,7 @@ final class LiveGameStore {
             let me = try? await supabase.auth.session.user.id
             myFind = rows.first { $0.seekerId == me }
             toConfirm = rows.filter { $0.status == .confirming && $0.seekerId != me }
-        } catch { report(error) }
+        } catch { reportBackground(error) }
     }
 
     /// Fetches the ping state and, if a ping is coming, wakes up exactly when it
@@ -176,7 +193,7 @@ final class LiveGameStore {
                     await self?.loadPing(gid)
                 }
             }
-        } catch { report(error) }
+        } catch { reportBackground(error) }
     }
 
     func loadReveal(_ gid: UUID) async {

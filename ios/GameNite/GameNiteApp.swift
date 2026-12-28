@@ -14,7 +14,13 @@ struct GameNiteApp: App {
         for layout in [tab.stackedLayoutAppearance, tab.inlineLayoutAppearance, tab.compactInlineLayoutAppearance] {
             layout.normal.titleTextAttributes = [.font: tabFont]
             layout.selected.titleTextAttributes = [.font: tabFont]
+            // "You're in a game" is good news, not an error.
+            for state in [layout.normal, layout.selected] {
+                state.badgeBackgroundColor = UIColor(Theme.neon)
+                state.badgeTextAttributes = [.foregroundColor: UIColor(Theme.neon)]
+            }
         }
+        UITabBarItem.appearance().badgeColor = UIColor(Theme.neon)
         UITabBar.appearance().standardAppearance = tab
         UITabBar.appearance().scrollEdgeAppearance = tab
 
@@ -72,7 +78,8 @@ struct RootView: View {
                         GameView()
                             .tabItem { Label("Game", systemImage: "location.north.circle") }
                             .tag(AppState.Tab.game)
-                            .badge(app.current != nil && !(app.current?.status.isOver ?? true) ? "•" : nil)
+                            // Points you to a game in progress, so not while you're already looking at it.
+                            .badge(app.selectedTab != .game && app.current != nil && !(app.current?.status.isOver ?? true) ? "•" : nil)
                         if app.isOrganizer {
                             OrganizeView()
                                 .tabItem { Label("Organize", systemImage: "slider.horizontal.3") }

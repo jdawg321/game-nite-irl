@@ -29,6 +29,8 @@ struct EventDetailView: View {
                     .font(.gn(.subheadline))
                     .foregroundStyle(Theme.ink)
 
+                    GettingThereButtons(game: game)
+
                     VStack(alignment: .leading, spacing: 10) {
                         Text("How this game works").font(.gn(.headline))
                         RulesSummary(config: game.config)

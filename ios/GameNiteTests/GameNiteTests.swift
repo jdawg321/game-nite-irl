@@ -422,3 +422,54 @@ struct IncidentTests {
         }
     }
 }
+
+// MARK: - Dates, directions, sharing
+
+@MainActor
+struct PolishTests {
+    private var cal: Calendar { var c = Calendar(identifier: .gregorian); c.timeZone = .current; return c }
+    private func day(_ d: Int, _ h: Int) -> Date { cal.date(from: DateComponents(year: 2027, month: 1, day: d, hour: h))! }
+    private func game(status: GameStatus = .draft, kind: String = "scheduled", starts: Date? = nil, lat: Double? = nil) -> Game {
+        Game(id: UUID(), title: "Friday Sardines", kind: kind, startsAt: starts, locationName: "", joinCode: "GN-AAAA",
+             status: status, config: GameConfig(), startLat: lat, startLng: lat == nil ? nil : -111.6585)
+    }
+
+    @Test func datesReadLikePeopleSayThem() {
+        let now = day(4, 23)
+        #expect(Game.when(day(4, 20), now: now, calendar: cal).hasPrefix("Today at "))
+        #expect(Game.when(day(5, 1), now: now, calendar: cal).hasPrefix("Tomorrow at "))
+        #expect(Game.when(day(8, 20), now: now, calendar: cal).hasPrefix("Friday at "))
+        // A week out would repeat today's weekday, so it needs a date.
+        #expect(Game.when(day(11, 20), now: now, calendar: cal).contains("11"))
+        #expect(Game.when(day(3, 20), now: now, calendar: cal).contains("3"))
+    }
+
+    @Test func directionsNeedAStartPoint() {
+        #expect(GettingThereButtons.directionsURL(game()) == nil)
+        #expect(GettingThereButtons.directionsURL(game(lat: 40.2338))?.absoluteString == "https://maps.apple.com/?daddr=40.233800,-111.658500")
+        #expect(GettingThereButtons.directionsURL(game(status: .finished, lat: 40.2338)) == nil)
+    }
+
+    @Test func onlyFutureScheduledGamesGoOnTheCalendar() {
+        let now = day(4, 12)
+        #expect(GettingThereButtons.canAddToCalendar(game(starts: day(5, 20)), now: now))
+        #expect(!GettingThereButtons.canAddToCalendar(game(starts: day(3, 20)), now: now))
+        #expect(!GettingThereButtons.canAddToCalendar(game(kind: "instant", starts: day(5, 20)), now: now))
+    }
+
+    @Test func warnsWhenLocationStopsSending() {
+        #expect(!LiveGameStore.isStale(.now.addingTimeInterval(-60)))
+        #expect(LiveGameStore.isStale(.now.addingTimeInterval(-120)))
+    }
+
+    @Test func sharedResultIsOnlyAboutYou() {
+        let r = ResultRow(userId: UUID(), displayName: "Jordan", category: "found", place: 2, shared: true, foundAt: .now, bestDistanceM: 3)
+        #expect(ResultsView.shareText(r, game: game()) == "I found the hiders and came tied for 2nd at Friday Sardines on Game Nite.")
+    }
+
+    @Test func droppedSignalIsNotAnError() {
+        #expect(LiveGameStore.isConnectionProblem(URLError(.notConnectedToInternet)))
+        #expect(LiveGameStore.isConnectionProblem(URLError(.timedOut)))
+        #expect(!LiveGameStore.isConnectionProblem(CancellationError()))
+    }
+}

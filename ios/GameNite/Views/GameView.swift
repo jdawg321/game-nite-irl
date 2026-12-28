@@ -90,6 +90,7 @@ struct LobbyView: View {
                 .foregroundStyle(Theme.ink)
             Text("\(game.locationName.isEmpty ? "Location TBA" : game.locationName) · \(game.whenText)")
                 .font(.gn(.subheadline)).foregroundStyle(Theme.muted)
+            GettingThereButtons(game: game).padding(.top, 6)
         }
         .padding(.top, 8)
     }
@@ -98,7 +99,7 @@ struct LobbyView: View {
         HStack(spacing: 8) {
             stat("\(players.count)", "joined")
             stat("\(hereCount)", "here")
-            stat("\(game.config.minPlayers)", "needed")
+            stat("\(game.config.minPlayers)", "needed to start")
         }
     }
 
@@ -204,15 +205,15 @@ struct LobbyView: View {
                     .font(.gn(.caption).monospacedDigit()).foregroundStyle(Theme.muted)
             }
             LazyVGrid(columns: [GridItem(.flexible(), spacing: 8), GridItem(.flexible(), spacing: 8)], spacing: 8) {
-                ForEach(players) { p in
+                ForEach(players.filter(\.ready) + players.filter { !$0.ready }) { p in
                     HStack(spacing: 8) {
                         Avatar(name: p.name, highlighted: p.userId == me?.userId)
                         Text(p.userId == me?.userId ? "You" : p.name)
                             .font(.gn(.subheadline, .semibold))
                             .lineLimit(1)
                         Spacer(minLength: 0)
-                        Text(p.ready ? "HERE" : "…")
-                            .font(.text(11, .heavy))
+                        Text(p.ready ? "HERE" : "Not yet")
+                            .font(.text(11, p.ready ? .heavy : .semibold))
                             .foregroundStyle(p.ready ? Theme.ok : Theme.muted)
                     }
                     .padding(10)

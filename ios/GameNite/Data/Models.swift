@@ -156,7 +156,19 @@ struct Game: Codable, Identifiable, Equatable {
     var whenText: String {
         if kind == "instant" { return "Instant game · now" }
         guard let startsAt else { return "Time to be announced" }
-        return startsAt.formatted(.dateTime.weekday(.abbreviated).month(.abbreviated).day().hour().minute())
+        return Self.when(startsAt)
+    }
+
+    /// "Today at 8:00 PM", "Tomorrow at 8:00 PM", "Friday at 8:00 PM", then "Fri, Jan 15 at 8:00 PM".
+    static func when(_ date: Date, now: Date = .now, calendar: Calendar = .current) -> String {
+        let time = date.formatted(.dateTime.hour().minute())
+        let days = calendar.dateComponents([.day], from: calendar.startOfDay(for: now), to: calendar.startOfDay(for: date)).day ?? 0
+        switch days {
+        case 0: return "Today at \(time)"
+        case 1: return "Tomorrow at \(time)"
+        case 2...6: return "\(date.formatted(.dateTime.weekday(.wide))) at \(time)"
+        default: return date.formatted(.dateTime.weekday(.abbreviated).month(.abbreviated).day().hour().minute())
+        }
     }
 }
 
