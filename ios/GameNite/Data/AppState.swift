@@ -310,7 +310,7 @@ final class AppState {
     func loadRoster(_ gameId: UUID) async {
         do {
             roster = try await supabase.from("game_players")
-                .select("game_id, user_id, status, ready, volunteer, joined_at, profile:profiles(display_name)")
+                .select("game_id, user_id, status, ready, volunteer, rules, joined_at, profile:profiles(display_name)")
                 .eq("game_id", value: gameId)
                 .order("joined_at", ascending: true)
                 .execute().value
@@ -374,6 +374,50 @@ final class AppState {
         await call("set_ready", ReadyParams(gid: game.id, is_ready: ready,
                                             lat: fix?.latitude, lng: fix?.longitude, accuracy_m: fix?.accuracy))
         await loadRoster(game.id)
+    }
+
+    // MARK: How to play
+
+    /// The walkthrough is on screen.
+    var showWalkthrough = false
+    var walkthroughMemory = WalkthroughMemory()
+
+    /// Only while you're waiting in the lobby: a started game always wins.
+    var walkthroughVisible: Bool { showWalkthrough && (current?.status.isJoinable ?? false) }
+
+    var walkthrough: Walkthrough? { current.map { .sardines($0.config) } }
+
+    /// After you tap Here: opens by itself the first time you play this kind of game.
+    func offerWalkthrough() {
+        guard let userId, let walkthrough, current?.status.isJoinable == true, me?.ready == true else { return }
+        if let seen = walkthroughMemory.seen(walkthrough.gameName, by: userId) {
+            sendRules(seen)
+        } else {
+            openWalkthrough()
+        }
+    }
+
+    func openWalkthrough() {
+        showWalkthrough = true
+        sendRules(.watching)
+    }
+
+    func finishWalkthrough(_ state: RulesState) {
+        showWalkthrough = false
+        guard let userId, let walkthrough else { return }
+        walkthroughMemory.save(state, walkthrough.gameName, by: userId)
+        sendRules(walkthroughMemory.seen(walkthrough.gameName, by: userId) ?? state)
+    }
+
+    private struct RulesParams: Encodable { let gid: UUID; let state: String }
+
+    /// Only the organizer's headcount depends on this, so a failure stays quiet.
+    private func sendRules(_ state: RulesState) {
+        guard let game = current else { return }
+        #if DEBUG
+        if organizer.demo { return }
+        #endif
+        Task { _ = try? await supabase.rpc("set_rules_seen", params: RulesParams(gid: game.id, state: state.rawValue)).execute() }
     }
 
     func setVolunteer(_ on: Bool) async {
@@ -593,6 +637,8 @@ final class AppState {
                                          joinedAt: .now, profile: PlayerName(displayName: $0.0)) }
         players.insert(Player(gameId: game.id, userId: me, status: .joined, ready: true, volunteer: false,
                               joinedAt: .now, profile: PlayerName(displayName: "Jordan")), at: 0)
+        let rules: [RulesState?] = [.done, .done, .watching, nil, .skipped, nil]
+        for i in players.indices { players[i].rules = rules[i] }
         organizer.demo = true
         safety.demo = true
         organizer.games = [game]
@@ -618,6 +664,22 @@ final class AppState {
             current = lobby
             roster[0].ready = false
             selectedTab = .game
+            // -demoWalkthrough plays it; add -demoWalkStart to start the game 5 s in.
+            if args.contains("-demoWalkthrough") {
+                roster[0].ready = true
+                showWalkthrough = true
+                if args.contains("-demoWalkStart") {
+                    Task {
+                        try? await Task.sleep(for: .seconds(5))
+                        current?.status = .preparing
+                        current?.startedAt = .now
+                        current?.seekStartsAt = .now.addingTimeInterval(180)
+                        current?.endsAt = .now.addingTimeInterval(1380)
+                        live.clue = Clue(mode: "head_start")
+                        myRole = .seeker
+                    }
+                }
+            }
         }
         if args.contains("-demoCountdown") {
             var g = game

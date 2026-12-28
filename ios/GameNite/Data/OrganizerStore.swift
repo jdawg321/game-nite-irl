@@ -67,7 +67,7 @@ final class OrganizerStore {
         do {
             async let g: Game = supabase.from("games").select().eq("id", value: game.id).single().execute().value
             async let r: [Player] = supabase.from("game_players")
-                .select("game_id, user_id, status, ready, volunteer, joined_at, profile:profiles(display_name)")
+                .select("game_id, user_id, status, ready, volunteer, rules, joined_at, profile:profiles(display_name)")
                 .eq("game_id", value: game.id).order("joined_at", ascending: true).execute().value
             async let ro: [RoleRow] = supabase.from("game_roles").select().eq("game_id", value: game.id).execute().value
             async let a: [AuditEntry] = supabase.from("audit_log").select("id, action, detail, at")

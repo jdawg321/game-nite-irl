@@ -361,6 +361,7 @@ struct OrganizerGameView: View {
             }
             .font(.gn(.footnote)).foregroundStyle(Theme.muted)
             .padding(.bottom, 6)
+            if game.status == .lobby, ready > 0 { rulesSummary(RulesCount(store.roster)) }
 
             if store.roster.isEmpty {
                 Text("Nobody has joined yet. Show the QR at the start point or share the code.")
@@ -374,6 +375,9 @@ struct OrganizerGameView: View {
                         Text(p.userId == app.myUserId ? "\(p.name) (you)" : p.name).font(.gn(.subheadline))
                         if p.status != .joined {
                             Text(p.status == .removed ? "Removed" : "Left").font(.gn(.caption)).foregroundStyle(Theme.muted)
+                        } else if game.status == .lobby, p.ready, let r = p.rules, r != .done {
+                            Text(r == .watching ? "Watching the rules" : "Skipped the rules")
+                                .font(.gn(.caption)).foregroundStyle(r == .watching ? Theme.warn : Theme.muted)
                         }
                     }
                     Spacer()
@@ -397,6 +401,33 @@ struct OrganizerGameView: View {
                 Divider().overlay(Theme.surface2)
             }
         }
+    }
+
+    /// Tells the organizer whether anyone still needs the rules before starting.
+    private func rulesSummary(_ c: RulesCount) -> some View {
+        VStack(alignment: .leading, spacing: 8) {
+            GeometryReader { geo in
+                HStack(spacing: 0) {
+                    Theme.ok.frame(width: geo.size.width * Double(c.done) / Double(c.here))
+                    Theme.warn.frame(width: geo.size.width * Double(c.watching) / Double(c.here))
+                    Theme.surface2
+                }
+            }
+            .frame(height: 10)
+            .clipShape(Capsule())
+            .accessibilityHidden(true)
+            HStack {
+                Text("\(c.done) of \(c.here) here know the rules")
+                Spacer()
+                if c.watching > 0 { Text("\(c.watching) still watching").foregroundStyle(Theme.warn) }
+            }
+            .font(.gn(.footnote, .semibold))
+            if c.watching > 0 {
+                Text("You can start any time. Anyone still watching goes straight into the game.")
+                    .font(.gn(.caption)).foregroundStyle(Theme.muted)
+            }
+        }
+        .padding(.vertical, 8)
     }
 
     @ViewBuilder

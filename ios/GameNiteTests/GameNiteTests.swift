@@ -473,3 +473,69 @@ struct PolishTests {
         #expect(!LiveGameStore.isConnectionProblem(CancellationError()))
     }
 }
+
+// MARK: - How to play
+
+@MainActor
+struct WalkthroughTests {
+    @Test func stepsFollowTheOrganizersSettings() {
+        var c = GameConfig()
+        var b = Walkthrough.sardines(c).beats
+        #expect(b.count == 4)
+        #expect(b[0].title == "One person hides")
+        #expect(b[0].text.contains("3 minutes"))
+        #expect(b[1].text == "You have 20 minutes. Your phone tells you if you're getting warmer.")
+
+        c.hiders = 2; c.headStart = false; c.reveal = "periodic"; c.revealEveryMin = 1; c.pingEnabled = true; c.pingEveryMin = 4
+        b = Walkthrough.sardines(c).beats
+        #expect(b[0].title == "2 people hide")
+        #expect(!b[0].text.contains("waits"))
+        #expect(b[1].text.contains("Every minute, the map shades"))
+        #expect(b[1].text.contains("Every 4 minutes, an arrow"))
+    }
+
+    @Test func opensByItselfOnlyOnce() {
+        let suite = "walkthrough-tests-\(UUID().uuidString)"
+        let d = UserDefaults(suiteName: suite)!
+        defer { d.removePersistentDomain(forName: suite) }
+        let m = WalkthroughMemory(defaults: d), me = UUID()
+        #expect(m.seen("Sardines", by: me) == nil)
+        m.save(.watching, "Sardines", by: me)
+        #expect(m.seen("Sardines", by: me) == nil)
+        m.save(.skipped, "Sardines", by: me)
+        #expect(m.seen("Sardines", by: me) == .skipped)
+        m.save(.done, "Sardines", by: me)
+        m.save(.skipped, "Sardines", by: me)
+        #expect(m.seen("Sardines", by: me) == .done)
+        #expect(m.seen("Heist", by: me) == nil)
+        #expect(m.seen("Sardines", by: UUID()) == nil)
+    }
+
+    @Test func startingTheGameClosesIt() {
+        let app = AppState()
+        var g = Game(id: UUID(), title: "T", kind: "scheduled", startsAt: nil, locationName: "", joinCode: "GN-AAAA",
+                     status: .lobby, config: GameConfig())
+        app.current = g
+        app.showWalkthrough = true
+        #expect(app.walkthroughVisible)
+        g.status = .preparing
+        app.current = g
+        #expect(!app.walkthroughVisible)
+    }
+
+    @Test func countsOnlyPlayersWhoAreHere() {
+        func p(_ ready: Bool, _ r: RulesState?, _ s: PlayerStatus = .joined) -> Player {
+            Player(gameId: UUID(), userId: UUID(), status: s, ready: ready, volunteer: false, rules: r, joinedAt: .now)
+        }
+        let c = RulesCount([p(true, .done), p(true, .watching), p(true, nil), p(false, .done), p(true, .done, .removed)])
+        #expect(c.here == 3 && c.done == 1 && c.watching == 1 && c.other == 1)
+    }
+
+    @Test func everyoneEndsUpAtTheHidingSpot() {
+        for path in SardinesScene.seekers + [SardinesScene.hider] {
+            let p = SardinesScene.position(path, at: 24)
+            #expect(hypot(p.x - SardinesScene.spot.x, p.y - SardinesScene.spot.y) < 0.08)
+        }
+        #expect(SardinesScene.position(SardinesScene.hider, at: 0) == SardinesScene.start)
+    }
+}

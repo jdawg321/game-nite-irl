@@ -38,6 +38,19 @@ struct GameView: View {
             }
         }
         .background(Theme.bg)
+        .fullScreenCover(isPresented: Binding(
+            get: { app.walkthroughVisible },
+            set: { if !$0 { app.showWalkthrough = false } })) {
+            if let game = app.current, let walkthrough = app.walkthrough {
+                WalkthroughView(game: game, walkthrough: walkthrough,
+                                hereCount: app.joinedRoster.filter(\.ready).count,
+                                joinedCount: app.joinedRoster.count,
+                                finish: app.finishWalkthrough)
+            }
+        }
+        .onChange(of: app.current?.status) { _, _ in
+            if !(app.current?.status.isJoinable ?? false) { app.showWalkthrough = false }
+        }
     }
 }
 
@@ -157,6 +170,7 @@ struct LobbyView: View {
                     }
                 }
                 PillButton(title: "Invite", systemImage: "qrcode") { showQR = true }
+                PillButton(title: "How to play", systemImage: "play.fill") { app.openWalkthrough() }
             }
         }
         .padding(16)
@@ -171,7 +185,10 @@ struct LobbyView: View {
             Text("You're on the list").font(.display(20, .bold))
             Text("The lobby opens before the game. Come back then and tap Here at the start point.")
                 .font(.gn(.footnote)).foregroundStyle(Theme.muted)
-            PillButton(title: "Invite friends", systemImage: "qrcode") { showQR = true }
+            HStack(spacing: 8) {
+                PillButton(title: "Invite friends", systemImage: "qrcode") { showQR = true }
+                PillButton(title: "How to play", systemImage: "play.fill") { app.openWalkthrough() }
+            }
         }
         .padding(16)
         .frame(maxWidth: .infinity, alignment: .leading)
@@ -247,6 +264,7 @@ struct LobbyView: View {
             return
         }
         await app.setReady(true, fix: fix)
+        app.offerWalkthrough()
     }
 }
 

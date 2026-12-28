@@ -183,6 +183,8 @@ struct Player: Codable, Identifiable, Equatable {
     var status: PlayerStatus
     var ready: Bool
     var volunteer: Bool
+    /// How-to-play progress. nil until opened, or on an older app version.
+    var rules: RulesState? = nil
     var joinedAt: Date
     var profile: PlayerName?
 
@@ -190,7 +192,7 @@ struct Player: Codable, Identifiable, Equatable {
     var name: String { profile?.displayName ?? "Player" }
 
     enum CodingKeys: String, CodingKey {
-        case status, ready, volunteer, profile
+        case status, ready, volunteer, rules, profile
         case gameId = "game_id"
         case userId = "user_id"
         case joinedAt = "joined_at"
