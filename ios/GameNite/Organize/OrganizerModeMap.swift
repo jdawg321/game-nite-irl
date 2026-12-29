@@ -273,15 +273,19 @@ struct ZoneMapLabel: View {
 
     var body: some View {
         VStack(spacing: 0) {
-            Text(name).font(.text(13, .heavy)).foregroundStyle(.white)
-            if let detail { Text(detail).font(.text(10, .heavy)).foregroundStyle(tint) }
+            Text(name).font(Self.font(13)).foregroundStyle(.white)
+            if let detail { Text(detail).font(Self.font(10)).foregroundStyle(tint) }
         }
         .lineLimit(1)
         .fixedSize()
         .shadow(color: Theme.bg, radius: 1)
         .shadow(color: Theme.bg, radius: 2)
         .shadow(color: Theme.bg, radius: 3)
-        .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
+    }
+
+    /// Grows with the text size, but not so far that the names cover the map.
+    private static func font(_ size: CGFloat) -> Font {
+        Font(GNType.uiFont(.text, size: min(UIFontMetrics.default.scaledValue(for: size), size * 1.35), weight: .heavy))
     }
 }
 

@@ -86,7 +86,7 @@ struct OrganizerCurfew: Codable, Equatable {
 
         func text(_ elapsed: Double) -> String {
             if elapsed < holdS { return "The light shrinks in \(GameSetup.clock(holdS - max(0, elapsed)))" }
-            if elapsed < holdS + shrinkS { return "The light is shrinking for \(GameSetup.clock(holdS + shrinkS - elapsed))" }
+            if elapsed < holdS + shrinkS { return "The light stops shrinking in \(GameSetup.clock(holdS + shrinkS - elapsed))" }
             return "The light has stopped shrinking"
         }
     }

@@ -7,6 +7,8 @@ import Foundation
 ///   -demoModesCurfewRules, -demoModesCurfewPlayers, -demoModesCurfewMap, -demoModesCurfewTagged
 ///   -demoModesHotZoneRules, -demoModesTeams, -demoModesZones, -demoModesZoneEdit, -demoModesHotZoneMap
 ///   -demoModesTeamBadge, -demoModesEvents, -demoModesDetail, -demoModesList, -demoModesDraft
+///   -demoModesUnplaced (no zones yet), -demoModesSardines (Sardines controls, unchanged)
+/// Add -demoModesBottom to open a game's controls scrolled to the end.
 @MainActor
 enum OrganizerDemo {
     static let lat = 40.2338, lng = -111.6585
@@ -16,7 +18,8 @@ enum OrganizerDemo {
         if args.contains("-demoModesTeams") { return .teams }
         if args.contains("-demoModesCurfewPlayers") || args.contains("-demoModesCurfewTagged") { return .players }
         if args.contains("-demoModesCurfewMap") || args.contains("-demoModesHotZoneMap") { return .map }
-        let rules = ["-demoModesCurfewRules", "-demoModesHotZoneRules", "-demoModesZones", "-demoModesZoneEdit", "-demoModesDraft"]
+        let rules = ["-demoModesCurfewRules", "-demoModesHotZoneRules", "-demoModesZones", "-demoModesZoneEdit", "-demoModesDraft",
+                     "-demoModesUnplaced", "-demoModesSardines"]
         return args.contains(where: rules.contains) ? .rules : nil
     }
 
@@ -36,8 +39,8 @@ enum OrganizerDemo {
         let store = app.organizer
         let live = args.contains(where: ["-demoModesCurfewMap", "-demoModesCurfewTagged", "-demoModesHotZoneMap"].contains)
         let hot = args.contains(where: ["-demoModesHotZoneRules", "-demoModesTeams", "-demoModesZones", "-demoModesZoneEdit",
-                                        "-demoModesHotZoneMap", "-demoModesTeamBadge", "-demoModesDetail"].contains)
-        let mode: GameMode = hot ? .hotZone : .curfew
+                                        "-demoModesHotZoneMap", "-demoModesTeamBadge", "-demoModesDetail", "-demoModesUnplaced"].contains)
+        let mode: GameMode = args.contains("-demoModesSardines") ? .sardines : hot ? .hotZone : .curfew
         let status: GameStatus = live ? .active : args.contains("-demoModesDraft") ? .draft : .lobby
         var game = sample(mode, status: status, organizer: me)
         if args.contains("-demoModesCurfewPlayers") { game.config.method = "manual" }
@@ -52,10 +55,10 @@ enum OrganizerDemo {
         store.roles = Dictionary(uniqueKeysWithValues: store.roster.enumerated().map { i, p in
             switch mode {
             case .hotZone: (p.userId, i < 6 ? PlayerRole.blue : .gold)
-            default: (p.userId, live ? (i == 0 || i == 3 || i == 7 ? .hunter : .runner) : (i == 0 ? .hunter : .pending))
+            default: (p.userId, live ? (i == 0 || i == 3 || i == 8 ? .hunter : .runner) : (i == 0 ? .hunter : .pending))
             }
         })
-        if mode == .hotZone, let layout = ZoneLayout(game: game) {
+        if mode == .hotZone, !args.contains("-demoModesUnplaced"), let layout = ZoneLayout(game: game) {
             store.zones = zip(["Oak", "Slide", "Pond", "Field", "Bridge"], layout.spreadPins(5)).map { name, pin in
                 ZonePin(name: name, lat: pin.lat, lng: pin.lng)
             }

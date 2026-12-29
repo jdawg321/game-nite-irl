@@ -42,9 +42,11 @@ struct ZoneMapEditor: View {
             // The panel sits below the map, not over it, so no zone can hide behind it.
             VStack(spacing: 8) {
                 map
-                    .safeAreaInset(edge: .top) { topBar }
+                    // Keeps the game area centered below the buttons.
+                    .safeAreaPadding(.top, 56)
                     .clipShape(UnevenRoundedRectangle(bottomLeadingRadius: 22, bottomTrailingRadius: 22, style: .continuous))
                     .ignoresSafeArea(edges: .top)
+                    .overlay(alignment: .top) { topBar }
                 ScrollView {
                     panel.onGeometryChange(for: CGFloat.self) { $0.size.height } action: { panelHeight = $0 }
                 }
@@ -66,7 +68,7 @@ struct ZoneMapEditor: View {
             Button("Discard changes", role: .destructive) { dismiss() }
             Button("Keep editing", role: .cancel) {}
         } message: {
-            Text("Your zones go back to how they were.")
+            Text("The zones you moved or renamed won't be saved.")
         }
         .sensoryFeedback(.selection, trigger: selected)
         // Errors from the server show in the app's alert, which sits under this screen.
@@ -161,7 +163,7 @@ struct ZoneMapEditor: View {
     private var topBar: some View {
         HStack {
             pill("Rules", icon: "chevron.left", tint: Theme.ink) {
-                if changed && !isNew { confirmDiscard = true } else { dismiss() }
+                if pins != original { confirmDiscard = true } else { dismiss() }
             }
             Spacer()
             pill("Spread out again", tint: Theme.neon) {
@@ -169,6 +171,8 @@ struct ZoneMapEditor: View {
                 note = nil
             }
         }
+        .lineLimit(1)
+        .minimumScaleFactor(0.5)
         .padding(.horizontal, 14)
         .padding(.top, 6)
     }

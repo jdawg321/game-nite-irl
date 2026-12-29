@@ -219,6 +219,9 @@ struct OrganizerGameView: View {
                         .padding(.horizontal, 20)
                         .padding(.vertical, 12)
                     }
+                    #if DEBUG
+                    .defaultScrollAnchor(ProcessInfo.processInfo.arguments.contains("-demoModesBottom") ? .bottom : .top)
+                    #endif
                     .refreshable { await store.loadDetail(); await app.safety.loadIncidents() }
                     actionBar(game)
                 }
@@ -672,7 +675,7 @@ struct OrganizerGameView: View {
                     Task {
                         areaBusy = true
                         defer { areaBusy = false }
-                        await store.setArea(lat: pin.latitude, lng: pin.longitude, radius: radius)
+                        _ = await store.setArea(lat: pin.latitude, lng: pin.longitude, radius: radius)
                     }
                 }
                 .buttonStyle(.cta)
@@ -775,6 +778,9 @@ struct OrganizerGameView: View {
                     EmptyView()
                 }
             }
+            // Large text shrinks to fit instead of breaking in the middle of a word.
+            .lineLimit(1)
+            .minimumScaleFactor(0.4)
             .padding(.horizontal, 20)
             .padding(.top, 12)
             .padding(.bottom, 12)

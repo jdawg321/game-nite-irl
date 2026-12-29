@@ -80,7 +80,7 @@ struct GameSetup: Equatable {
             let end = Self.feet(Self.lightEndM(radiusM: radiusM, pct: config.lightEndPct))
             return "Sets \(hunters) and a light that starts \(Self.feet(Double(radiusM))) from the center and shrinks to \(end). You can change it later."
         case .hotZone:
-            return "Sets \(config.zones) zones, \(config.durationMin) minutes and a game area \(Self.feet(Double(radiusM))) from the center. You can change it later."
+            return "Sets \(config.zones) zones, \(config.durationMin) minutes and a game area that reaches \(Self.feet(Double(radiusM))) from the center. You can change it later."
         case .sardines, .unknown:
             return nil
         }
