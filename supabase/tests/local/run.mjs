@@ -73,10 +73,11 @@ let failed = 0;
 for (const f of files) {
   const sql = readFileSync(f, "utf8");
   let checks = null, problem = null;
+  const warnings = [];   // tick faults are logged, not raised, so catch them here
   const t0 = Date.now();
   try {
     // A file may end with a select of (check_name, result) instead of the raised list.
-    const results = await db.exec(sql);
+    const results = await db.exec(sql, { onNotice: (n) => { if (/mode_tick_failed/.test(n.message)) warnings.push(n.message); } });
     const list = results.filter((r) => r.fields?.map((x) => x.name).join() === "check_name,result").at(-1);
     checks = list?.rows.map((r) => ({ check: r.check_name, result: r.result })) ?? null;
   } catch (e) {
@@ -87,11 +88,12 @@ for (const f of files) {
   await db.exec("rollback; reset role; select set_config('request.jwt.claims', '', false);");
 
   const bad = (checks ?? []).filter((c) => !/^PASS\b/.test(c.result ?? ""));
-  const ok = !problem && checks?.length > 0 && bad.length === 0;
+  const ok = !problem && checks?.length > 0 && bad.length === 0 && warnings.length === 0;
   if (!ok) failed++;
   console.log(`${ok ? "ok  " : "FAIL"}  ${basename(f)}  ${checks ? `${checks.length - bad.length}/${checks.length} checks` : "no results"}  (${Date.now() - t0} ms)`);
   if (problem) console.log(`      stopped: ${problem}`);
   else if (!checks?.length) console.log("      the file ended without a list of results");
+  for (const w of new Set(warnings)) console.log(`      ${w}`);
   for (const c of verbose ? checks ?? [] : bad) console.log(`      ${c.result}  ${c.check}`);
 }
 console.log(failed ? `\n${failed} of ${files.length} files failed` : `\nAll ${files.length} files passed`);
