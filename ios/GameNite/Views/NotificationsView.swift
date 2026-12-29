@@ -18,7 +18,7 @@ struct NotificationsView: View {
     static let rows: [Row] = [
         Row(id: "lobby", title: "Lobby open", detail: "When a game you joined opens its lobby"),
         Row(id: "reminder", title: "Start reminder", detail: "30 minutes before a scheduled game"),
-        Row(id: "released", title: "Seekers released", detail: "When the hunt starts"),
+        Row(id: "released", title: "Seekers released", detail: "When the hunt starts, or the zones open"),
         Row(id: "ping", title: "Direction pings", detail: "When a ping fires and your phone is locked"),
         Row(id: "moment", title: "Game moments", detail: "Things that happen during Curfew and Hot Zone, like leaving the light or a team vote"),
         Row(id: "five_min", title: "5 minutes left", detail: "Last call before time runs out"),

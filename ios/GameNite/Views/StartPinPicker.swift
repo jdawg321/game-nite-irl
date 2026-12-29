@@ -6,6 +6,7 @@ import SwiftUI
 struct StartPinPicker: View {
     @Binding var pin: CLLocationCoordinate2D?
     @Binding var radius: Int
+    var area = AreaSize.sardines
     @Environment(AppState.self) private var app
     @State private var camera: MapCameraPosition = .userLocation(fallback: .automatic)
     @State private var locating = false
@@ -49,14 +50,16 @@ struct StartPinPicker: View {
 
             VStack(alignment: .leading, spacing: 4) {
                 HStack {
-                    Text("Game area").font(.gn(.subheadline, .semibold))
+                    Text(area.title).font(.gn(.subheadline, .semibold))
                     Spacer()
-                    Text("\(Dist.text(radius)) from the start")
+                    Text("\(area.text(radius)) from the start")
                         .font(.gn(.subheadline).monospacedDigit()).foregroundStyle(Theme.neon)
                 }
-                Slider(value: Binding(get: { Double(radius) }, set: { radius = Int(($0 / 50).rounded()) * 50 }),
-                       in: 100...3000)
+                Slider(value: Binding(get: { Double(radius) }, set: { radius = Int(($0 / area.step).rounded() * area.step) }),
+                       in: area.range)
                     .tint(Theme.neon)
+                    .accessibilityLabel(area.title)
+                    .accessibilityValue("\(area.text(radius)) from the start")
             }
 
             Button {
@@ -80,6 +83,22 @@ struct StartPinPicker: View {
 
     private func center(on c: CLLocationCoordinate2D) {
         camera = .camera(MapCamera(centerCoordinate: c, distance: Double(radius) * 5, heading: 0, pitch: 0))
+    }
+}
+
+/// How the area slider works for a game. The new games are smaller, so they move in finer steps.
+struct AreaSize {
+    var title = "Game area"
+    var range: ClosedRange<Double> = 100...3000
+    var step: Double = 50
+    var text: (Int) -> String = { Dist.text($0) }
+
+    static let sardines = AreaSize()
+
+    static func `for`(_ mode: GameMode) -> AreaSize {
+        guard mode.usesModeState else { return sardines }
+        return AreaSize(title: mode == .curfew ? "Full light" : "Game area", range: 100...800, step: 10,
+                        text: { GameSetup.feet(Double($0)) })
     }
 }
 

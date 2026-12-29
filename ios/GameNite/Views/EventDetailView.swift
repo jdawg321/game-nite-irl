@@ -21,6 +21,7 @@ struct EventDetailView: View {
                         Pill(text: game.status.label, tint: game.status == .lobby ? Theme.ok : Theme.muted)
                         Text(game.title)
                             .font(.display(28, .black))
+                        Label(game.mode == .unknown ? GameMode.updateText : game.mode.name, systemImage: "flag.checkered")
                         Label(game.whenText, systemImage: "calendar")
                         Label(game.locationName.isEmpty ? "Location TBA" : game.locationName, systemImage: "mappin.and.ellipse")
                         Label("Code \(game.joinCode)", systemImage: "number")
@@ -31,11 +32,18 @@ struct EventDetailView: View {
 
                     GettingThereButtons(game: game)
 
-                    VStack(alignment: .leading, spacing: 10) {
-                        Text("How this game works").font(.gn(.headline))
-                        RulesSummary(config: game.config)
+                    if game.mode != .unknown {
+                        VStack(alignment: .leading, spacing: 10) {
+                            Text("How this game works").font(.gn(.headline))
+                            if game.mode.usesModeState {
+                                Text(game.mode.pitch).font(.gn(.subheadline)).foregroundStyle(Theme.muted)
+                                ModeRulesSummary(config: game.config)
+                            } else {
+                                RulesSummary(config: game.config)
+                            }
+                        }
+                        .panel()
                     }
-                    .panel()
 
                     VStack(alignment: .leading, spacing: 10) {
                         Text("Safety rules").font(.gn(.headline))
@@ -58,6 +66,8 @@ struct EventDetailView: View {
                     } else if inOtherGame {
                         Text("Leave your current game before joining another.")
                             .font(.gn(.footnote)).foregroundStyle(Theme.muted)
+                    } else if game.mode == .unknown {
+                        Text(GameMode.updateText).font(.gn(.footnote, .semibold)).foregroundStyle(Theme.warn)
                     } else if game.status.isJoinable {
                         Button(busy ? "Joining…" : "Join game") {
                             Task {
@@ -103,6 +113,51 @@ struct RulesSummary: View {
         GridRow {
             Text(k).foregroundStyle(Theme.muted)
             Text(v).foregroundStyle(Theme.ink)
+        }
+    }
+}
+
+/// The rules in short for the new games.
+struct ModeRulesSummary: View {
+    let config: GameConfig
+    @Environment(\.dynamicTypeSize) private var typeSize
+
+    static func rows(_ c: GameConfig) -> [(String, String)] {
+        let start = c.headStart ? "\(c.headStartMin) min" : "None"
+        let players = "\(c.minPlayers)–\(c.capacity)"
+        switch c.mode {
+        case .curfew:
+            return [("Hunters", "\(c.hunters) at the start, \(c.hiderMethodText)"), ("Head start", start),
+                    ("Game ends", "Every runner is caught, or \(c.durationMin) min"),
+                    ("Hints", "Hunters see a rough spot every \(c.hintEveryMin) min"),
+                    ("Tagged", "You become a hunter"), ("Players", players)]
+        case .hotZone:
+            return [("Teams", "Blue and Gold"), ("Zones", "\(c.zones), taken by the team with more players inside"),
+                    ("Hot zone", "Worth \(c.multiplier) times the points"),
+                    ("Game ends", "After \(c.durationMin) min. Most points wins."), ("Players", players)]
+        case .sardines, .unknown:
+            return []
+        }
+    }
+
+    var body: some View {
+        if typeSize.isAccessibilitySize {
+            VStack(alignment: .leading, spacing: 10) {
+                ForEach(Self.rows(config), id: \.0) { k, v in
+                    VStack(alignment: .leading) { Text(k).foregroundStyle(Theme.muted); Text(v) }
+                }
+            }
+            .font(.gn(.subheadline))
+        } else {
+            Grid(alignment: .leadingFirstTextBaseline, horizontalSpacing: 14, verticalSpacing: 8) {
+                ForEach(Self.rows(config), id: \.0) { k, v in
+                    GridRow {
+                        Text(k).foregroundStyle(Theme.muted)
+                        Text(v).foregroundStyle(Theme.ink)
+                    }
+                }
+            }
+            .font(.gn(.subheadline))
         }
     }
 }

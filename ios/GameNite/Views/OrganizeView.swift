@@ -90,7 +90,12 @@ struct OrganizeView: View {
                 Text("This removes the game, its players, results and log for everyone. It can't be undone.")
             }
         }
-        .task { await reload() }
+        .task {
+            await reload()
+            #if DEBUG
+            if OrganizerDemo.opensNewGame(ProcessInfo.processInfo.arguments) { creating = true }
+            #endif
+        }
         .task(id: app.organizerGameToOpen) {
             guard let id = app.organizerGameToOpen else { return }
             if !store.games.contains(where: { $0.id == id }) { await reload() }
@@ -114,8 +119,11 @@ struct OrganizerGameRow: View {
         HStack(spacing: 12) {
             VStack(alignment: .leading, spacing: 4) {
                 Text(game.title).font(.gn(.headline)).foregroundStyle(Theme.ink)
-                Text("\(game.joinCode) · \(game.whenText)")
-                    .font(.gn(.footnote).monospacedDigit()).foregroundStyle(Theme.muted)
+                Group {
+                    Text("\(game.mode.name) · \(game.joinCode)")
+                    Text(game.whenText)
+                }
+                .font(.gn(.footnote).monospacedDigit()).foregroundStyle(Theme.muted)
             }
             Spacer()
             Pill(text: game.status.label, tint: game.status.tint)
@@ -160,7 +168,10 @@ struct OrganizerGameView: View {
     @State private var confirmDelete = false
     @State private var areaPin: CLLocationCoordinate2D?
 
-    enum Section: Hashable { case players, map, finds, rules, log }
+    @State private var editingZones = false
+    @State private var undoing: Player?
+
+    enum Section: Hashable { case players, teams, map, finds, rules, log }
 
     private var store: OrganizerStore { app.organizer }
     private var game: Game? { store.selected?.id == gameId ? store.selected : nil }
@@ -186,8 +197,11 @@ struct OrganizerGameView: View {
                             if playing { fairPlayNote }
                             Picker("Section", selection: $section) {
                                 Text("Players").tag(Section.players)
+                                if game.mode == .hotZone { Text("Teams").tag(Section.teams) }
                                 Text("Map").tag(Section.map)
-                                Text(store.reviewQueue.isEmpty ? "Finds" : "Finds \(store.reviewQueue.count)").tag(Section.finds)
+                                if !game.mode.usesModeState {
+                                    Text(store.reviewQueue.isEmpty ? "Finds" : "Finds \(store.reviewQueue.count)").tag(Section.finds)
+                                }
                                 Text("Rules").tag(Section.rules)
                                 Text("Log").tag(Section.log)
                             }
@@ -195,6 +209,7 @@ struct OrganizerGameView: View {
 
                             switch section {
                             case .players: playersSection(game)
+                            case .teams: TeamsSection(game: game, hidden: rolesHidden)
                             case .map: mapSection(game)
                             case .finds: findsSection
                             case .rules: rulesSection(game)
@@ -204,6 +219,9 @@ struct OrganizerGameView: View {
                         .padding(.horizontal, 20)
                         .padding(.vertical, 12)
                     }
+                    #if DEBUG
+                    .defaultScrollAnchor(ProcessInfo.processInfo.arguments.contains("-demoModesBottom") ? .bottom : .top)
+                    #endif
                     .refreshable { await store.loadDetail(); await app.safety.loadIncidents() }
                     actionBar(game)
                 }
@@ -211,15 +229,20 @@ struct OrganizerGameView: View {
                 ProgressView().tint(Theme.neon).frame(maxWidth: .infinity, maxHeight: .infinity)
             }
         }
+        .modifier(ModeControls(game: game, areaM: game.map(savedRadius) ?? 600, editingZones: $editingZones,
+                               undoing: $undoing, switched: showSwitchedGame))
         .background(Theme.bg)
         .navigationTitle("")
         .navigationBarTitleDisplayMode(.inline)
         .task {
             if let g = store.games.first(where: { $0.id == gameId }) { await store.open(g) }
-            if let g = game { draft = g.config; radius = g.boundaryM ?? 600 }
+            if let g = game { draft = g.config; radius = savedRadius(g) }
+            #if DEBUG
+            openDemoScreen()
+            #endif
             await app.safety.loadIncidents()
         }
-        .onChange(of: game?.config) { _, new in if let new { draft = new } }
+        .onChange(of: game?.config) { old, new in configChanged(old, new) }
         .onDisappear { Task { await store.close() } }
         .toolbar {
             if let game, game.canDelete {
@@ -242,7 +265,7 @@ struct OrganizerGameView: View {
         .confirmationDialog("Start the game now?", isPresented: $confirmStart, titleVisibility: .visible) {
             Button("Start game") { Task { await store.start() } }
         } message: {
-            Text("Rules lock and roles are assigned. Players see their role right away.")
+            Text(startMessage)
         }
         .alert("Terminate this game?", isPresented: $terminating) {
             TextField("Reason (required, logged)", text: $terminateReason)
@@ -296,13 +319,51 @@ struct OrganizerGameView: View {
         }
     }
 
+    private func configChanged(_ old: GameConfig?, _ new: GameConfig?) {
+        guard let new else { return }
+        // Saving zones only changes how many there are; keep other rule edits in progress.
+        if var same = old, same.zones != new.zones {
+            same.zones = new.zones
+            if same == new { draft.zones = new.zones; return }
+        }
+        draft = new
+    }
+
+    /// Switched to another game: its own rules and suggested area size.
+    private func showSwitchedGame(_ setup: GameSetup) {
+        section = .rules
+        draft = setup.config
+        radius = setup.radiusM
+    }
+
+    private var startMessage: String {
+        switch game?.mode {
+        case .curfew: "Rules lock and hunters are chosen. Players see their role right away."
+        case .hotZone: "Rules, zones and teams lock. Players see their team right away."
+        default: "Rules lock and roles are assigned. Players see their role right away."
+        }
+    }
+
+    /// The area size to show: what's saved, or the suggested size until there's a start point.
+    private func savedRadius(_ g: Game) -> Int {
+        if g.mode.usesModeState, g.startLat == nil { return GameSetup.radiusM(for: g.config) }
+        return g.boundaryM ?? 600
+    }
+
     // MARK: Card
 
     private func gameCard(_ game: Game) -> some View {
         VStack(alignment: .leading, spacing: 12) {
             HStack(alignment: .top, spacing: 12) {
                 VStack(alignment: .leading, spacing: 4) {
-                    Pill(text: game.status.label, tint: game.status.tint)
+                    if game.mode == .sardines {
+                        Pill(text: game.status.label, tint: game.status.tint)
+                    } else {
+                        ViewThatFits(in: .horizontal) {
+                            HStack(spacing: 6) { modePills(game) }
+                            VStack(alignment: .leading, spacing: 4) { modePills(game) }
+                        }
+                    }
                     Text(game.title)
                         .font(.display(22, .black))
                         .foregroundStyle(Theme.ink)
@@ -333,6 +394,12 @@ struct OrganizerGameView: View {
         }
         .padding(14)
         .glowCard()
+    }
+
+    @ViewBuilder
+    private func modePills(_ game: Game) -> some View {
+        Pill(text: game.mode.name, tint: Theme.ink)
+        Pill(text: game.status.label, tint: game.status.tint)
     }
 
     private var fairPlayNote: some View {
@@ -387,6 +454,9 @@ struct OrganizerGameView: View {
                         .accessibilityLabel(p.ready ? "Ready" : "Not ready")
                     if p.status == .joined && !game.status.isOver {
                         Menu {
+                            if canUndoTag(p, in: game) {
+                                Button("Undo tag", systemImage: "arrow.uturn.backward") { undoing = p }
+                            }
                             Button("Remove from game", role: .destructive) { removing = p }
                         } label: {
                             Image(systemName: "ellipsis")
@@ -430,10 +500,43 @@ struct OrganizerGameView: View {
         .padding(.vertical, 8)
     }
 
+    /// Hunters who started as hunters are turned away by the server. When you're playing, roles
+    /// are hidden here, so it's offered for everyone and gives nothing away.
+    private func canUndoTag(_ p: Player, in game: Game) -> Bool {
+        game.mode == .curfew && game.status == .active && (rolesHidden || store.roles[p.userId] == .hunter)
+    }
+
     @ViewBuilder
     private func roleBadge(for p: Player, manualPicking: Bool) -> some View {
         let role = store.roles[p.userId]
-        if manualPicking {
+        if game?.mode == .hotZone {
+            if rolesHidden {
+                Pill(text: "Hidden")
+            } else if let team = role?.teamName {
+                Pill(text: team, tint: role?.teamTint ?? Theme.muted)
+            }
+        } else if game?.mode == .curfew {
+            if manualPicking {
+                Button(role == .hunter ? "Hunter ✓" : "Make hunter") {
+                    Task { await store.setRole(p, role == .hunter ? .pending : .hunter) }
+                }
+                .font(.gn(.caption, .semibold))
+                .foregroundStyle(role == .hunter ? Theme.ctaInk : Theme.neon)
+                .padding(.horizontal, 10)
+                .frame(minHeight: 32)
+                .background(role == .hunter ? Theme.warn : Theme.neonSoft, in: Capsule())
+                .frame(minHeight: 44)
+                .contentShape(Rectangle())
+                .disabled(store.busy)
+                .accessibilityLabel(role == .hunter ? "\(p.name) starts as a hunter" : "Make \(p.name) a hunter")
+            } else if rolesHidden {
+                Pill(text: "Hidden")
+            } else if role == .hunter {
+                Pill(text: "Hunter", tint: Theme.warn)
+            } else if role == .runner {
+                Pill(text: "Runner", tint: Theme.neon)
+            }
+        } else if manualPicking {
             Button(role == .hider ? "Hider ✓" : "Make hider") {
                 Task { await store.setHider(p, role != .hider) }
             }
@@ -457,6 +560,8 @@ struct OrganizerGameView: View {
             Label("You're playing this game, so the live map is hidden here. Use the Game tab to see what your role allows.",
                   systemImage: "eye.slash")
                 .font(.gn(.footnote)).panel()
+        } else if game.mode.usesModeState, game.status == .active || game.status == .preparing {
+            OrganizerModeMap(game: game)
         } else if game.status != .active {
             Text(game.status == .paused
                  ? "Locations are hidden while the game is paused."
@@ -533,7 +638,14 @@ struct OrganizerGameView: View {
                 Pill(text: "v\(game.configVersion ?? 1)", tint: locked ? Theme.warn : Theme.muted)
             }
             gameArea(game, locked: locked)
-            RulesEditor(config: $draft).disabled(locked)
+            if game.mode.usesModeState {
+                if game.mode == .hotZone {
+                    ZonesCard(game: game, zones: store.zones, locked: locked) { editingZones = true }
+                }
+                ModeRulesEditor(config: $draft, radiusM: radius).disabled(locked)
+            } else {
+                RulesEditor(config: $draft).disabled(locked)
+            }
             if !locked {
                 Button("Save rules") { Task { await store.saveConfig(draft) } }
                     .buttonStyle(.secondary)
@@ -548,20 +660,22 @@ struct OrganizerGameView: View {
             if locked {
                 Text(game.startLat == nil
                      ? "No start point was set, so out-of-bounds warnings are off."
-                     : "Locked at \(Dist.text(game.boundaryM ?? 600)) around the start point.")
+                     : "Locked at \(AreaSize.for(game.mode).text(game.boundaryM ?? 600)) around the start point.")
                     .font(.gn(.footnote)).foregroundStyle(Theme.muted)
             } else {
                 if game.startLat == nil {
-                    Text("No start point yet. Without one, out-of-bounds warnings and the Here check are off.")
+                    Text(game.mode.usesModeState
+                         ? "No start point yet. \(game.mode.name) can't start without one."
+                         : "No start point yet. Without one, out-of-bounds warnings and the Here check are off.")
                         .font(.gn(.footnote)).foregroundStyle(Theme.warn)
                 }
-                StartPinPicker(pin: $areaPin, radius: $radius)
+                StartPinPicker(pin: $areaPin, radius: $radius, area: .for(game.mode))
                 Button(areaBusy ? "Saving…" : "Save start point") {
                     guard let pin = areaPin else { return }
                     Task {
                         areaBusy = true
                         defer { areaBusy = false }
-                        await store.setArea(lat: pin.latitude, lng: pin.longitude, radius: radius)
+                        _ = await store.setArea(lat: pin.latitude, lng: pin.longitude, radius: radius)
                     }
                 }
                 .buttonStyle(.cta)
@@ -633,6 +747,19 @@ struct OrganizerGameView: View {
                 case .draft:
                     Button("Open lobby") { Task { await store.openLobby() } }
                         .buttonStyle(.cta).disabled(store.busy)
+                case .lobby where game.mode.usesModeState:
+                    let step = GameSetup.nextStep(game: game, zones: store.zones, joined: store.joined.count,
+                                                  roles: store.joined.map { store.roles[$0.userId] ?? .pending })
+                    // Until it's ready to start, the button takes you to what's missing.
+                    if step.isWaiting {
+                        Button(step?.button ?? "") {}
+                            .buttonStyle(SecondaryButtonStyle(tint: Theme.muted))
+                            .disabled(true)
+                    } else {
+                        Button(step?.button ?? "Start game") { take(step) }
+                            .buttonStyle(.cta)
+                            .disabled(store.busy)
+                    }
                 case .lobby:
                     Button(store.joined.count >= game.config.minPlayers
                            ? "Start game"
@@ -651,6 +778,9 @@ struct OrganizerGameView: View {
                     EmptyView()
                 }
             }
+            // Large text shrinks to fit instead of breaking in the middle of a word.
+            .lineLimit(1)
+            .minimumScaleFactor(0.4)
             .padding(.horizontal, 20)
             .padding(.top, 12)
             .padding(.bottom, 12)
@@ -658,6 +788,35 @@ struct OrganizerGameView: View {
             .overlay(alignment: .top) { Rectangle().fill(Theme.line).frame(height: 1) }
         }
     }
+}
+
+private extension Optional where Wrapped == GameSetup.Step {
+    /// Nothing to do but wait for more people.
+    var isWaiting: Bool {
+        if case .players = self { true } else { false }
+    }
+}
+
+extension OrganizerGameView {
+    fileprivate func take(_ step: GameSetup.Step?) {
+        switch step {
+        case nil: confirmStart = true
+        case .startPoint: section = .rules
+        case .zones, .fixZones:
+            section = .rules
+            editingZones = true
+        case .teams: section = .teams
+        case .players: break
+        }
+    }
+
+    #if DEBUG
+    fileprivate func openDemoScreen() {
+        guard let screen = OrganizerDemo.screen(ProcessInfo.processInfo.arguments) else { return }
+        section = screen
+        if ProcessInfo.processInfo.arguments.contains(where: { $0 == "-demoModesZones" || $0 == "-demoModesZoneEdit" }) { editingZones = true }
+    }
+    #endif
 }
 
 struct StateStrip: View {
@@ -688,13 +847,15 @@ struct NewGameView: View {
     let onCreated: (UUID) -> Void
     @Environment(AppState.self) private var app
     @Environment(\.dismiss) private var dismiss
-    @State private var title = "Friday Night Sardines"
+    @State private var title = GameSetup.defaultTitle(.sardines)
     @State private var kind = "scheduled"
     @State private var startsAt = Calendar.current.date(bySettingHour: 20, minute: 0, second: 0, of: .now.addingTimeInterval(86400)) ?? .now
     @State private var location = ""
     @State private var config = GameConfig()
     @State private var startPin: CLLocationCoordinate2D?
     @State private var radius = 600
+    @State private var players = GameSetup.defaultPlayers
+    @State private var picking = false
 
     private var valid: Bool { (3...60).contains(title.trimmingCharacters(in: .whitespaces).count) }
 
@@ -702,6 +863,7 @@ struct NewGameView: View {
         NavigationStack {
             Form {
                 Section("Game") {
+                    Button { picking = true } label: { gameRow }
                     TextField("Title", text: $title)
                     Picker("Type", selection: $kind) {
                         Text("Scheduled").tag("scheduled")
@@ -713,19 +875,32 @@ struct NewGameView: View {
                     TextField("Location (e.g. Downtown Provo)", text: $location)
                 }
                 Section {
-                    StartPinPicker(pin: $startPin, radius: $radius)
+                    StartPinPicker(pin: $startPin, radius: $radius, area: .for(config.mode))
                         .listRowInsets(EdgeInsets(top: 12, leading: 12, bottom: 12, trailing: 12))
                 } header: {
                     SectionLabel(text: "Start point")
                 } footer: {
-                    Text("Players tap Here within 330 ft of this pin to ready up. You can change it until the game starts.")
+                    Text(startFooter)
                 }
-                RulesEditor(config: $config)
+                if config.mode.usesModeState {
+                    ModeRulesEditor(config: $config, radiusM: radius, picksZoneCount: true)
+                } else {
+                    RulesEditor(config: $config)
+                }
             }
             .scrollContentBackground(.hidden)
             .background(Theme.bg)
             .navigationTitle("New game")
             .navigationBarTitleDisplayMode(.inline)
+            .navigationDestination(isPresented: $picking) {
+                GamePickerView(current: GameSetup(mode: config.mode, players: players, config: config, radiusM: radius)) { use($0) }
+            }
+            #if DEBUG
+            .onAppear {
+                if let setup = OrganizerDemo.newGame(ProcessInfo.processInfo.arguments) { use(setup) }
+                if ProcessInfo.processInfo.arguments.contains("-demoModesPick") { picking = true }
+            }
+            #endif
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }
                 ToolbarItem(placement: .confirmationAction) {
@@ -734,6 +909,40 @@ struct NewGameView: View {
                 }
             }
         }
+    }
+
+    private var gameRow: some View {
+        HStack {
+            VStack(alignment: .leading, spacing: 2) {
+                Text(config.mode.name).font(.gn(.headline)).foregroundStyle(Theme.ink)
+                if config.mode.usesModeState {
+                    Text("Set up for about \(players) players").font(.gn(.footnote)).foregroundStyle(Theme.muted)
+                }
+            }
+            Spacer()
+            Text("Change").font(.gn(.subheadline, .semibold)).foregroundStyle(Theme.neon)
+            Image(systemName: "chevron.right").font(.gn(.footnote, .bold)).foregroundStyle(Theme.muted)
+        }
+        .contentShape(Rectangle())
+        .accessibilityElement(children: .combine)
+        .accessibilityHint("Pick another game")
+    }
+
+    private var startFooter: String {
+        let here = "Players tap Here within 330 ft of this pin to ready up. You can change it until the game starts."
+        return switch config.mode {
+        case .curfew: here + " The circle is the light at the start, so keep it off busy roads."
+        case .hotZone: here + " Every zone has to fit inside the circle."
+        default: here
+        }
+    }
+
+    private func use(_ setup: GameSetup) {
+        title = GameSetup.title(title, from: config.mode, to: setup.mode)
+        config = setup.config
+        radius = setup.radiusM
+        players = setup.players
+        picking = false
     }
 
     private func create() async {
