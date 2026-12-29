@@ -365,7 +365,7 @@ struct GameNotificationTests {
     }
 
     @Test func settingsListMatchesServerKinds() {
-        #expect(NotificationsView.rows.map(\.id) == ["lobby", "reminder", "released", "ping", "five_min", "game_over", "find_confirm", "incident"])
+        #expect(NotificationsView.rows.map(\.id) == ["lobby", "reminder", "released", "ping", "moment", "five_min", "game_over", "find_confirm", "incident"])
         #expect(NotificationsView.rows.filter(\.locked).map(\.id) == ["find_confirm", "incident"])
     }
 }

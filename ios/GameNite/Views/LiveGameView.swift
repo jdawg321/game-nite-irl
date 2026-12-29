@@ -224,15 +224,52 @@ struct LiveGameView: View {
 
 // MARK: - Pieces
 
+/// The words on the timer, for whichever game and role is looking at it.
+struct PhaseCopy: Equatable {
+    /// Your side during play, like "Hiding".
+    var pill: String
+    var tint: Color = Theme.neon
+    /// Your side during the countdown, like "You're hiding".
+    var countdownPill: String
+    /// Under the 10 s countdown.
+    var readyHelper = "Stay at the start point."
+    /// The head start: small label at the top right, title over the clock, and what to do.
+    var headStartNote = "Head start"
+    var headStartTitle = "Play starts in"
+    var headStartHelper = ""
+
+    static func sardines(hiding: Bool, minutes: Int) -> PhaseCopy {
+        hiding
+            ? PhaseCopy(pill: "Hiding", tint: Theme.cta, countdownPill: "You're hiding",
+                        readyHelper: "You're hiding. At 0:00, head out and hide inside the game area.",
+                        headStartNote: "Hiders are hiding", headStartTitle: "Hide! Seekers released in",
+                        headStartHelper: "Find a spot inside the game area and stay quiet.")
+            : PhaseCopy(pill: "Seeking", tint: Theme.neon, countdownPill: "You're seeking",
+                        readyHelper: "You're seeking. Stay at the start point.",
+                        headStartNote: "Hiders are hiding", headStartTitle: "Seekers released in",
+                        headStartHelper: "Stay at the start point. Then \(minutes):00 to find them.")
+    }
+}
+
 struct PhaseHeader: View {
     let game: Game
-    let hiding: Bool
+    let copy: PhaseCopy
+
+    init(game: Game, copy: PhaseCopy) {
+        self.game = game
+        self.copy = copy
+    }
+
+    /// Sardines.
+    init(game: Game, hiding: Bool) {
+        self.init(game: game, copy: .sardines(hiding: hiding, minutes: game.config.durationMin))
+    }
 
     var body: some View {
         TimelineView(.periodic(from: .now, by: 1)) { ctx in
             let phase = GamePhase.at(ctx.date, game: game)
             if phase.isBeforeSeeking {
-                CountdownCard(game: game, phase: phase, now: ctx.date, hiding: hiding)
+                CountdownCard(phase: phase, now: ctx.date, copy: copy)
                     .transition(.move(edge: .top).combined(with: .opacity))
             } else {
                 compact(phase, now: ctx.date)
@@ -244,7 +281,7 @@ struct PhaseHeader: View {
 
     private func compact(_ phase: GamePhase, now: Date) -> some View {
         HStack(spacing: 10) {
-            Pill(text: hiding ? "Hiding" : "Seeking", tint: hiding ? Theme.cta : Theme.neon, filled: true)
+            Pill(text: copy.pill, tint: copy.tint, filled: true)
             Text(Self.label(phase)).font(.gn(.subheadline, .semibold))
             Spacer()
             if let target = phase.target {
@@ -281,39 +318,33 @@ struct PhaseHeader: View {
     }
 }
 
-/// The big shared countdown both hiders and seekers see from the moment the
-/// organizer taps Start until seekers are released.
+/// The big shared countdown everyone sees from the moment the organizer taps
+/// Start until play begins.
 struct CountdownCard: View {
-    let game: Game
     let phase: GamePhase
     let now: Date
-    let hiding: Bool
+    let copy: PhaseCopy
 
     private var title: String {
         switch phase {
         case .getReady: "Game starts in"
-        default: hiding ? "Hide! Seekers released in" : "Seekers released in"
+        default: copy.headStartTitle
         }
     }
 
     private var helper: String {
         switch phase {
-        case .getReady:
-            hiding ? "You're hiding. At 0:00, head out and hide inside the game area."
-                   : "You're seeking. Stay at the start point."
-        default:
-            hiding ? "Find a spot inside the game area and stay quiet."
-                   : "Stay at the start point. Then \(game.config.durationMin):00 to find them."
+        case .getReady: copy.readyHelper
+        default: copy.headStartHelper
         }
     }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
             HStack {
-                Pill(text: hiding ? "You're hiding" : "You're seeking",
-                     tint: hiding ? Theme.cta : Theme.neon, filled: true)
+                Pill(text: copy.countdownPill, tint: copy.tint, filled: true)
                 Spacer()
-                Text(phase == .getReady(until: phase.target ?? now) ? "Get ready" : "Hiders are hiding")
+                Text(phase == .getReady(until: phase.target ?? now) ? "Get ready" : copy.headStartNote)
                     .font(.gn(.caption)).foregroundStyle(Theme.muted)
             }
             Text(title).font(.gn(.subheadline, .semibold)).foregroundStyle(Theme.muted)
@@ -379,7 +410,9 @@ struct LocationNeededCard: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
             Label("Location is off", systemImage: "location.slash").font(.gn(.headline))
-            Text("Game Nite needs your location during the game to check finds and keep you inside the game area.")
+            Text(app.current?.mode.usesModeState == true
+                 ? "Game Nite needs your location to know where you are in the game."
+                 : "Game Nite needs your location during the game to check finds and keep you inside the game area.")
                 .font(.gn(.footnote)).foregroundStyle(Theme.muted)
             if app.location.isDenied {
                 Button("Open Settings") {

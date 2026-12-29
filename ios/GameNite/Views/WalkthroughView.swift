@@ -37,7 +37,7 @@ struct WalkthroughView: View {
                 GameMapArt(game: game, distance: 1100).ignoresSafeArea()
                 Theme.bg.opacity(0.35).ignoresSafeArea()
                 // Manual mode shows each step's finished picture.
-                SardinesScene(t: manual ? Double(i) * beatS + beatS * 0.8 : t)
+                scene(manual ? Double(i) * beatS + beatS * 0.8 : t)
                     .accessibilityHidden(true)
                 touchLayer
                 VStack(spacing: 14) {
@@ -53,6 +53,16 @@ struct WalkthroughView: View {
         }
         .foregroundStyle(Theme.ink)
         .onChange(of: manual) { _, _ in jump(to: beat(at: base)) }
+    }
+
+    @ViewBuilder
+    private func scene(_ t: Double) -> some View {
+        switch game.mode {
+        case .sardines: SardinesScene(t: t)
+        case .curfew: CurfewWalkthroughScene(t: t, config: game.config)
+        case .hotZone: HotZoneWalkthroughScene(t: t, config: game.config)
+        case .unknown: EmptyView()
+        }
     }
 
     // MARK: Moving around

@@ -1,0 +1,39 @@
+import Foundation
+
+/// Which game this is.
+enum GameMode: String, Codable, CaseIterable {
+    case sardines, curfew
+    case hotZone = "hot_zone"
+    /// A game this version of the app doesn't know yet.
+    case unknown
+
+    /// Games this version can play, in picker order.
+    static let playable: [GameMode] = [.sardines, .curfew, .hotZone]
+
+    init(from decoder: Decoder) throws {
+        self = GameMode(rawValue: try decoder.singleValueContainer().decode(String.self)) ?? .unknown
+    }
+
+    var name: String {
+        switch self {
+        case .sardines: "Sardines"
+        case .curfew: "Curfew"
+        case .hotZone: "Hot Zone"
+        case .unknown: "New game"
+        }
+    }
+
+    static let updateText = "Update to play this one"
+
+    /// Runs on mode_state (ModeStore) instead of the Sardines clues, finds and positions.
+    var usesModeState: Bool { self == .curfew || self == .hotZone }
+
+    /// How often phones send their location during this game, in seconds.
+    var reportInterval: TimeInterval { usesModeState ? 5 : LocationService.sampleInterval }
+}
+
+/// What every join call sends, so the server can turn away versions that can't play the game.
+struct JoinParams: Encodable {
+    let code: String
+    var app_modes = GameMode.playable.map(\.rawValue)
+}

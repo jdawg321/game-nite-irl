@@ -4,18 +4,40 @@ import SwiftUI
 struct GameView: View {
     @Environment(AppState.self) private var app
 
+    /// Each game has its own live screen and results.
+    @ViewBuilder
+    private func live(_ game: Game) -> some View {
+        switch game.mode {
+        case .curfew: CurfewGameView(game: game)
+        case .hotZone: HotZoneGameView(game: game)
+        case .sardines, .unknown: LiveGameView(game: game)
+        }
+    }
+
+    @ViewBuilder
+    private func results(_ game: Game) -> some View {
+        switch game.mode {
+        case .curfew: CurfewResultsView(game: game)
+        case .hotZone: HotZoneResultsView(game: game)
+        case .sardines, .unknown:
+            if app.revealed.contains(game.id) {
+                ResultsView(game: game)
+            } else {
+                RevealView(game: game)
+            }
+        }
+    }
+
     var body: some View {
         Group {
             if let game = app.current {
                 Group {
-                    if game.status.isOver {
-                        if app.revealed.contains(game.id) {
-                            ResultsView(game: game)
-                        } else {
-                            RevealView(game: game)
-                        }
+                    if game.mode == .unknown {
+                        UpdateNeededView(game: game)
+                    } else if game.status.isOver {
+                        results(game)
                     } else if game.startedAt != nil || [.preparing, .active, .paused].contains(game.status) {
-                        LiveGameView(game: game)
+                        live(game)
                     } else {
                         LobbyView(game: game)
                     }
@@ -51,6 +73,32 @@ struct GameView: View {
         .onChange(of: app.current?.status) { _, _ in
             if !(app.current?.status.isJoinable ?? false) { app.showWalkthrough = false }
         }
+    }
+}
+
+/// You're in a game this version can't play (joined on another phone, or the app was rolled back).
+struct UpdateNeededView: View {
+    let game: Game
+    @Environment(AppState.self) private var app
+
+    var body: some View {
+        VStack(spacing: 14) {
+            Image(systemName: "arrow.down.app").font(.system(size: 44)).foregroundStyle(Theme.neon)
+                .accessibilityHidden(true)
+            Text(GameMode.updateText).font(.gn(.title3, .bold))
+            Text("\(game.title) needs a newer version of Game Nite. Update the app, then come back here.")
+                .font(.gn(.subheadline)).foregroundStyle(Theme.muted)
+                .multilineTextAlignment(.center)
+            if game.status.isJoinable {
+                Button("Leave game") { Task { await app.leave() } }.buttonStyle(.secondary)
+            } else if game.status.isOver {
+                Button("Done") { Task { await app.dismissCurrent() } }.buttonStyle(.secondary)
+            } else {
+                ShieldButton(game: game)
+            }
+        }
+        .padding(32)
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
     }
 }
 
@@ -164,7 +212,7 @@ struct LobbyView: View {
             }
             HStack(spacing: 8) {
                 if game.config.method == "volunteer" {
-                    PillButton(title: me?.volunteer == true ? "Volunteering ✓" : "Volunteer to hide",
+                    PillButton(title: me?.volunteer == true ? "Volunteering ✓" : (game.mode == .curfew ? "Volunteer to hunt" : "Volunteer to hide"),
                                filled: me?.volunteer == true) {
                         Task { await app.setVolunteer(!(me?.volunteer ?? false)) }
                     }
@@ -198,7 +246,7 @@ struct LobbyView: View {
     private var locationCard: some View {
         VStack(alignment: .leading, spacing: 8) {
             Label("Allow location", systemImage: "location").font(.gn(.headline))
-            Text("Game Nite checks you're at the start point, and during the game shares your location about every 25 seconds to check finds. It stops when the game ends.")
+            Text("Game Nite checks you're at the start point, and during the game shares your location about every \(Int(game.mode.reportInterval)) seconds \(game.mode == .sardines ? "to check finds" : "to keep score"). It stops when the game ends.")
                 .font(.gn(.footnote)).foregroundStyle(Theme.muted)
             if app.location.isDenied {
                 Button("Open Settings") {

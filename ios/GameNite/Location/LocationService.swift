@@ -53,11 +53,14 @@ enum Geo {
     }
 }
 
-/// Samples location every ~25 s while a game (or the GPS test) is running,
+/// Samples location every ~25 s (5 s in the newer games) while a game or the GPS test runs,
 /// including in the background. Tracking only runs while `isTracking` is true.
 @MainActor @Observable
 final class LocationService: NSObject, CLLocationManagerDelegate {
     static let sampleInterval: TimeInterval = 25
+
+    /// Seconds between samples handed to `onSample`. The live game sets this for its mode.
+    var interval: TimeInterval = LocationService.sampleInterval
 
     private(set) var authorization: CLAuthorizationStatus
     private(set) var isTracking = false
@@ -163,7 +166,7 @@ final class LocationService: NSObject, CLLocationManagerDelegate {
         latest = sample
         finishOneShots(with: sample)
         guard isTracking else { return }
-        if sample.recordedAt.timeIntervalSince(lastDelivered) >= Self.sampleInterval {
+        if sample.recordedAt.timeIntervalSince(lastDelivered) >= interval {
             lastDelivered = sample.recordedAt
             onSample?(sample)
         }

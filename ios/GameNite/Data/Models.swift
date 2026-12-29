@@ -20,7 +20,18 @@ enum GameStatus: String, Codable, CaseIterable {
     var isOver: Bool { self == .finished || self == .terminated }
 }
 
-enum PlayerRole: String, Codable { case pending, seeker, hider }
+enum PlayerRole: String, Codable {
+    case pending
+    case seeker, hider      // Sardines
+    case runner, hunter     // Curfew
+    case blue, gold         // Hot Zone
+    /// A role from a newer version of the game.
+    case unknown
+
+    init(from decoder: Decoder) throws {
+        self = PlayerRole(rawValue: try decoder.singleValueContainer().decode(String.self)) ?? .unknown
+    }
+}
 enum PlayerStatus: String, Codable { case joined, left, removed }
 
 struct Profile: Codable, Equatable {
@@ -48,18 +59,24 @@ struct Profile: Codable, Equatable {
 }
 
 /// Organizer-set rules (PRD §5). Unknown or missing keys fall back to defaults.
+/// One type for every game; `mode` decides the defaults and which keys are sent.
 struct GameConfig: Codable, Equatable {
-    var hiders = 1
+    /// Not part of the saved settings: it comes from the game they belong to.
+    private(set) var mode: GameMode = .sardines
+
     var method = "random"
     var headStart = true
     var headStartMin = 3
     var durationMin = 20
-    var reveal = "proximity"
-    var revealEveryMin = 2
-    var threshold = 15
     var accuracyMax = 20
     var capacity = 50
     var minPlayers = 4
+
+    // Sardines
+    var hiders = 1
+    var reveal = "proximity"
+    var revealEveryMin = 2
+    var threshold = 15
     var startMode = "manual"
     var seekersSeeSeekers = false
     var hidersSeeSeekers = true
@@ -69,29 +86,122 @@ struct GameConfig: Codable, Equatable {
     var pingEnabled = false
     var pingEveryMin = 3
 
-    init() {}
+    // Curfew
+    var hunters = 2
+    /// The last circle's radius, as a percent of the game area's.
+    var lightEndPct = 59
+    var hintEveryMin = 2
+    var lanternSpots = 2
 
-    init(from decoder: Decoder) throws {
+    // Hot Zone
+    var zones = 5
+    var zoneRadiusM = 20
+    /// Seconds a team has to lead inside a zone to take it.
+    var takeS = 20
+    /// Points multiplier for the hot zone.
+    var multiplier = 3
+
+    init(mode: GameMode = .sardines) {
+        self.mode = mode
+        switch mode {
+        case .curfew: headStartMin = 2
+        case .hotZone: headStart = false
+        case .sardines, .unknown: break
+        }
+    }
+
+    enum CodingKeys: String, CodingKey, CaseIterable {
+        case method, headStart, headStartMin, durationMin, accuracyMax, capacity, minPlayers
+        case hiders, reveal, revealEveryMin, threshold, startMode, seekersSeeSeekers, hidersSeeSeekers
+        case distRef, hiderRank, pingEnabled, pingEveryMin
+        case hunters, lightEndPct, hintEveryMin, lanternSpots
+        case zones, zoneRadiusM, takeS, multiplier
+    }
+
+    /// The settings that belong to a game. Only these are sent to the server.
+    static func keys(for mode: GameMode) -> [CodingKeys] {
+        switch mode {
+        case .sardines, .unknown:
+            [.hiders, .method, .headStart, .headStartMin, .durationMin, .reveal, .revealEveryMin, .threshold,
+             .accuracyMax, .capacity, .minPlayers, .startMode, .seekersSeeSeekers, .hidersSeeSeekers,
+             .distRef, .hiderRank, .pingEnabled, .pingEveryMin]
+        case .curfew:
+            [.hunters, .method, .headStart, .headStartMin, .durationMin, .lightEndPct, .hintEveryMin,
+             .lanternSpots, .minPlayers, .capacity, .accuracyMax]
+        case .hotZone:
+            [.headStart, .durationMin, .zones, .zoneRadiusM, .takeS, .multiplier, .minPlayers, .capacity, .accuracyMax]
+        }
+    }
+
+    init(from decoder: Decoder) throws { try self.init(from: decoder, mode: .sardines) }
+
+    /// `Game` decodes its settings with this, since the mode sits next to them.
+    init(from decoder: Decoder, mode: GameMode) throws {
+        self.init(mode: mode)
         let c = try decoder.container(keyedBy: CodingKeys.self)
-        let d = GameConfig()
-        hiders = (try? c.decode(Int.self, forKey: .hiders)) ?? d.hiders
-        method = (try? c.decode(String.self, forKey: .method)) ?? d.method
-        headStart = (try? c.decode(Bool.self, forKey: .headStart)) ?? d.headStart
-        headStartMin = (try? c.decode(Int.self, forKey: .headStartMin)) ?? d.headStartMin
-        durationMin = (try? c.decode(Int.self, forKey: .durationMin)) ?? d.durationMin
-        reveal = (try? c.decode(String.self, forKey: .reveal)) ?? d.reveal
-        revealEveryMin = (try? c.decode(Int.self, forKey: .revealEveryMin)) ?? d.revealEveryMin
-        threshold = (try? c.decode(Int.self, forKey: .threshold)) ?? d.threshold
-        accuracyMax = (try? c.decode(Int.self, forKey: .accuracyMax)) ?? d.accuracyMax
-        capacity = (try? c.decode(Int.self, forKey: .capacity)) ?? d.capacity
-        minPlayers = (try? c.decode(Int.self, forKey: .minPlayers)) ?? d.minPlayers
-        startMode = (try? c.decode(String.self, forKey: .startMode)) ?? d.startMode
-        seekersSeeSeekers = (try? c.decode(Bool.self, forKey: .seekersSeeSeekers)) ?? d.seekersSeeSeekers
-        hidersSeeSeekers = (try? c.decode(Bool.self, forKey: .hidersSeeSeekers)) ?? d.hidersSeeSeekers
-        distRef = (try? c.decode(String.self, forKey: .distRef)) ?? d.distRef
-        hiderRank = (try? c.decode(String.self, forKey: .hiderRank)) ?? d.hiderRank
-        pingEnabled = (try? c.decode(Bool.self, forKey: .pingEnabled)) ?? d.pingEnabled
-        pingEveryMin = (try? c.decode(Int.self, forKey: .pingEveryMin)) ?? d.pingEveryMin
+        func read<T: Decodable>(_ key: CodingKeys, _ value: inout T) {
+            if let v = try? c.decode(T.self, forKey: key) { value = v }
+        }
+        read(.hiders, &hiders)
+        read(.method, &method)
+        read(.headStart, &headStart)
+        read(.headStartMin, &headStartMin)
+        read(.durationMin, &durationMin)
+        read(.reveal, &reveal)
+        read(.revealEveryMin, &revealEveryMin)
+        read(.threshold, &threshold)
+        read(.accuracyMax, &accuracyMax)
+        read(.capacity, &capacity)
+        read(.minPlayers, &minPlayers)
+        read(.startMode, &startMode)
+        read(.seekersSeeSeekers, &seekersSeeSeekers)
+        read(.hidersSeeSeekers, &hidersSeeSeekers)
+        read(.distRef, &distRef)
+        read(.hiderRank, &hiderRank)
+        read(.pingEnabled, &pingEnabled)
+        read(.pingEveryMin, &pingEveryMin)
+        read(.hunters, &hunters)
+        read(.lightEndPct, &lightEndPct)
+        read(.hintEveryMin, &hintEveryMin)
+        read(.lanternSpots, &lanternSpots)
+        read(.zones, &zones)
+        read(.zoneRadiusM, &zoneRadiusM)
+        read(.takeS, &takeS)
+        read(.multiplier, &multiplier)
+    }
+
+    func encode(to encoder: Encoder) throws {
+        var c = encoder.container(keyedBy: CodingKeys.self)
+        for key in Self.keys(for: mode) {
+            switch key {
+            case .hiders: try c.encode(hiders, forKey: key)
+            case .method: try c.encode(method, forKey: key)
+            case .headStart: try c.encode(headStart, forKey: key)
+            case .headStartMin: try c.encode(headStartMin, forKey: key)
+            case .durationMin: try c.encode(durationMin, forKey: key)
+            case .reveal: try c.encode(reveal, forKey: key)
+            case .revealEveryMin: try c.encode(revealEveryMin, forKey: key)
+            case .threshold: try c.encode(threshold, forKey: key)
+            case .accuracyMax: try c.encode(accuracyMax, forKey: key)
+            case .capacity: try c.encode(capacity, forKey: key)
+            case .minPlayers: try c.encode(minPlayers, forKey: key)
+            case .startMode: try c.encode(startMode, forKey: key)
+            case .seekersSeeSeekers: try c.encode(seekersSeeSeekers, forKey: key)
+            case .hidersSeeSeekers: try c.encode(hidersSeeSeekers, forKey: key)
+            case .distRef: try c.encode(distRef, forKey: key)
+            case .hiderRank: try c.encode(hiderRank, forKey: key)
+            case .pingEnabled: try c.encode(pingEnabled, forKey: key)
+            case .pingEveryMin: try c.encode(pingEveryMin, forKey: key)
+            case .hunters: try c.encode(hunters, forKey: key)
+            case .lightEndPct: try c.encode(lightEndPct, forKey: key)
+            case .hintEveryMin: try c.encode(hintEveryMin, forKey: key)
+            case .lanternSpots: try c.encode(lanternSpots, forKey: key)
+            case .zones: try c.encode(zones, forKey: key)
+            case .zoneRadiusM: try c.encode(zoneRadiusM, forKey: key)
+            case .takeS: try c.encode(takeS, forKey: key)
+            case .multiplier: try c.encode(multiplier, forKey: key)
+            }
+        }
     }
 
     var hiderMethodText: String {
@@ -133,8 +243,10 @@ struct Game: Codable, Identifiable, Equatable {
     var pauseReason: String?
     var emergency: Bool?
     var organizerId: UUID?
+    var mode: GameMode = .sardines
 
     enum CodingKeys: String, CodingKey {
+        case mode
         case organizerId = "organizer_id"
         case id, title, kind, status, config, emergency
         case configVersion = "config_version"
@@ -169,6 +281,38 @@ struct Game: Codable, Identifiable, Equatable {
         case 2...6: return "\(date.formatted(.dateTime.weekday(.wide))) at \(time)"
         default: return date.formatted(.dateTime.weekday(.abbreviated).month(.abbreviated).day().hour().minute())
         }
+    }
+}
+
+extension Game {
+    /// Written out because `mode` may be missing (Sardines, from before there were others)
+    /// and the settings can't be read without it.
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        let mode = try c.decodeIfPresent(GameMode.self, forKey: .mode) ?? .sardines
+        self.init(
+            id: try c.decode(UUID.self, forKey: .id),
+            title: try c.decode(String.self, forKey: .title),
+            kind: try c.decode(String.self, forKey: .kind),
+            startsAt: try c.decodeIfPresent(Date.self, forKey: .startsAt),
+            locationName: try c.decode(String.self, forKey: .locationName),
+            joinCode: try c.decode(String.self, forKey: .joinCode),
+            status: try c.decode(GameStatus.self, forKey: .status),
+            config: try GameConfig(from: c.superDecoder(forKey: .config), mode: mode),
+            startedAt: try c.decodeIfPresent(Date.self, forKey: .startedAt),
+            endedAt: try c.decodeIfPresent(Date.self, forKey: .endedAt),
+            endReason: try c.decodeIfPresent(String.self, forKey: .endReason),
+            configVersion: try c.decodeIfPresent(Int.self, forKey: .configVersion),
+            startLat: try c.decodeIfPresent(Double.self, forKey: .startLat),
+            startLng: try c.decodeIfPresent(Double.self, forKey: .startLng),
+            boundaryM: try c.decodeIfPresent(Int.self, forKey: .boundaryM),
+            seekStartsAt: try c.decodeIfPresent(Date.self, forKey: .seekStartsAt),
+            endsAt: try c.decodeIfPresent(Date.self, forKey: .endsAt),
+            pausedAt: try c.decodeIfPresent(Date.self, forKey: .pausedAt),
+            pauseReason: try c.decodeIfPresent(String.self, forKey: .pauseReason),
+            emergency: try c.decodeIfPresent(Bool.self, forKey: .emergency),
+            organizerId: try c.decodeIfPresent(UUID.self, forKey: .organizerId),
+            mode: mode)
     }
 }
 

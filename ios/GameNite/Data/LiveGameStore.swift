@@ -62,13 +62,16 @@ final class LiveGameStore {
         switch game.status {
         case .preparing, .active, .paused:
             if gameId != game.id { await stop(); gameId = game.id }
-            startTracking(game.id)
+            startTracking(game.id, every: game.mode.reportInterval)
+            // The newer games get everything else from ModeStore.
+            guard game.mode == .sardines else { return }
             startPolling(game.id)
             await listen(game.id)
         case .finished, .terminated:
             stopTracking()
             pollTask?.cancel(); pollTask = nil
             gameId = game.id
+            guard game.mode == .sardines else { return }
             await refreshFinds(game.id)
             await loadResults(game.id)
             await loadReveal(game.id)
@@ -90,7 +93,8 @@ final class LiveGameStore {
         pingTask?.cancel(); pingTask = nil; pingScheduledFor = nil
     }
 
-    private func startTracking(_ gid: UUID) {
+    private func startTracking(_ gid: UUID, every seconds: TimeInterval) {
+        location.interval = seconds
         location.onSample = { [weak self] sample in
             Task { await self?.send(sample, gid: gid) }
         }
@@ -100,6 +104,7 @@ final class LiveGameStore {
     private func stopTracking() {
         location.stop()
         location.onSample = nil
+        location.interval = LocationService.sampleInterval
     }
 
     private func startPolling(_ gid: UUID) {

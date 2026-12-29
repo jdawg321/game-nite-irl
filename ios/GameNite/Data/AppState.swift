@@ -32,6 +32,11 @@ final class AppState {
     let gpsTest = GPSTestLog()
     /// The live game engine (GPS, map, clues, finds, results).
     let live: LiveGameStore
+    /// The new games (Curfew, Hot Zone): what mode_state says about the game you're in.
+    let mode = ModeStore()
+    /// The same for a game you organize but aren't playing. The organizer's map calls
+    /// `watch.sync(game:follow:)` when it opens and `watch.stop()` when it closes.
+    let watch = ModeStore()
     /// Incident reports (the shield button) for players and organizers.
     let safety: SafetyStore
     /// A game to open on the Organize tab (from an incident alert or notification).
@@ -61,6 +66,13 @@ final class AppState {
         safety = SafetyStore(location: location)
         safety.report = { [weak self] error in self?.report(error) }
         live.report = { [weak self] error in self?.report(error) }
+        mode.report = { [weak self] error in self?.report(error) }
+        watch.report = { [weak self] error in self?.report(error) }
+        mode.phaseChanged = { [weak self] in
+            guard let self, let id = self.current?.id else { return }
+            await self.reloadCurrentGame(id, quiet: true)
+        }
+        watch.phaseChanged = { [weak self] in await self?.organizer.loadDetail() }
         Push.onToken = { [weak self] token in Task { await self?.registerDevice(token) } }
         // Tapping a game notification opens the Game tab (Game over lands on the reveal there).
         Push.onOpen = { [weak self] kind, gameId in
@@ -140,6 +152,8 @@ final class AppState {
         myRole = nil
         organizer.reset()
         safety.stop()
+        mode.stop()
+        watch.stop()
         organizerGameToOpen = nil
         stopPolling()
         phase = .signedOut
@@ -340,7 +354,7 @@ final class AppState {
 
     func join(code: String) async -> Bool {
         do {
-            let _: UUID = try await supabase.rpc("join_game", params: ["code": Self.normalize(code)]).execute().value
+            let _: UUID = try await supabase.rpc("join_game", params: JoinParams(code: Self.normalize(code))).execute().value
             await loadCurrent()
             selectedTab = .game
             return true
@@ -356,6 +370,7 @@ final class AppState {
         await stopGameListening()
         current = nil
         roster = []
+        mode.stop()
         await live.stop()
         await loadGames()
     }
@@ -385,7 +400,15 @@ final class AppState {
     /// Only while you're waiting in the lobby: a started game always wins.
     var walkthroughVisible: Bool { showWalkthrough && (current?.status.isJoinable ?? false) }
 
-    var walkthrough: Walkthrough? { current.map { .sardines($0.config) } }
+    var walkthrough: Walkthrough? {
+        guard let current else { return nil }
+        return switch current.mode {
+        case .sardines: .sardines(current.config)
+        case .curfew: .curfew(current.config)
+        case .hotZone: .hotZone(current.config)
+        case .unknown: nil
+        }
+    }
 
     /// After you tap Here: opens by itself the first time you play this kind of game.
     func offerWalkthrough() {
@@ -398,6 +421,7 @@ final class AppState {
     }
 
     func openWalkthrough() {
+        guard walkthrough != nil else { return }
         showWalkthrough = true
         sendRules(.watching)
     }
@@ -453,6 +477,7 @@ final class AppState {
             gpsTest.end()
         }
         await live.sync(game: current, isMember: me?.status == .joined)
+        await mode.sync(game: current, follow: me?.status == .joined)
     }
 
     // MARK: Live updates
@@ -559,6 +584,7 @@ final class AppState {
         current = nil
         roster = []
         myRole = nil
+        mode.stop()
         await live.stop()
         await loadCurrent()
         selectedTab = .events
@@ -595,6 +621,8 @@ final class AppState {
         guard phase == .ready, !organizer.demo else { return }
         await loadGames()
         if let game = current { await reloadCurrentGame(game.id); await loadRoster(game.id) }
+        await mode.refresh()
+        await watch.refresh()
     }
 
     // MARK: Push
@@ -641,6 +669,8 @@ final class AppState {
         for i in players.indices { players[i].rules = rules[i] }
         organizer.demo = true
         safety.demo = true
+        mode.demo = true
+        watch.demo = true
         organizer.games = [game]
         organizer.roster = players
         organizer.audit = [AuditEntry(id: 2, action: "open_lobby", detail: nil, at: .now),
@@ -792,6 +822,38 @@ final class AppState {
                 if args.contains("-demoIncidentOpen") { openOrganizerGame(game.id) }
             }
         }
+
+        // Each does nothing unless one of its own arguments is there.
+        CurfewDemo.load(app: self, args: args)
+        HotZoneDemo.load(app: self, args: args)
+        OrganizerDemo.load(app: self, args: args)
+    }
+
+    /// For the demo loaders: puts you in a game of `newMode` on the Game tab, `elapsed`
+    /// seconds into play (negative for the head start), and sets `mode`'s shared fields.
+    /// Then fill in `mode.curfew` / `mode.hotZone` (or the results) and `roster`.
+    func showDemoGame(_ newMode: GameMode, title: String, status: GameStatus = .active, elapsed: Double = 300,
+                      role: PlayerRole? = nil, config: GameConfig? = nil, boundaryM: Int = 220, endReason: String? = nil) {
+        guard let base = current ?? games.first else { return }
+        let cfg = config ?? GameConfig(mode: newMode)
+        let duration = Double(cfg.durationMin * 60)
+        let release = Date.now.addingTimeInterval(-elapsed)
+        let started = !status.isJoinable
+        let game = Game(id: base.id, title: title, kind: "instant", startsAt: base.startsAt, locationName: base.locationName,
+                        joinCode: base.joinCode, status: status, config: cfg,
+                        startedAt: started ? release.addingTimeInterval(cfg.headStart ? -Double(cfg.headStartMin * 60) - 10 : -10) : nil,
+                        endedAt: status.isOver ? .now : nil, endReason: endReason,
+                        startLat: 40.2338, startLng: -111.6585, boundaryM: boundaryM,
+                        seekStartsAt: started ? release : nil, endsAt: started ? release.addingTimeInterval(duration) : nil,
+                        pauseReason: status == .paused ? "Safety check. Stay where you are." : nil, mode: newMode)
+        current = game
+        games = [game]
+        myRole = role
+        if started {
+            let phase: ModeCommon.Phase = status.isOver ? .over : status == .paused ? .paused : elapsed < 0 ? .headStart : .live
+            mode.loadDemo(newMode, phase: phase, elapsed: elapsed, duration: duration)
+        }
+        selectedTab = .game
     }
     #endif
 }

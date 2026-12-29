@@ -101,12 +101,13 @@ final class OrganizerStore {
         let p_starts_at: Date?
         let p_location: String
         let p_config: GameConfig
+        let p_mode: GameMode
     }
 
     func create(title: String, kind: String, startsAt: Date?, location: String, config: GameConfig, organizerId: UUID) async -> Bool {
         await run {
             let id: UUID = try await supabase.rpc("create_game", params: CreateParams(
-                p_title: title, p_kind: kind, p_starts_at: startsAt, p_location: location, p_config: config)).execute().value
+                p_title: title, p_kind: kind, p_starts_at: startsAt, p_location: location, p_config: config, p_mode: config.mode)).execute().value
             await self.loadGames(organizerId: organizerId)
             if let g = self.games.first(where: { $0.id == id }) { await self.open(g) }
         }
@@ -208,7 +209,7 @@ final class OrganizerStore {
     func joinAsPlayer() async -> Bool {
         guard let g = selected else { return false }
         return await run {
-            let _: UUID = try await supabase.rpc("join_game", params: ["code": g.joinCode]).execute().value
+            let _: UUID = try await supabase.rpc("join_game", params: JoinParams(code: g.joinCode)).execute().value
             await self.didJoin()
         }
     }
