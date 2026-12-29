@@ -87,7 +87,7 @@ struct CurfewWalkthroughScene: View {
                 let c = pt(CGPoint(x: 0.24, y: -0.24))
                 ctx.fill(circle(c, 0.24 * unit), with: .color(Theme.warn.opacity(0.3 * hint)))
                 ctx.stroke(circle(c, 0.24 * unit), with: .color(Theme.warn.opacity(hint)), style: StrokeStyle(lineWidth: 2.5, dash: [5, 5]))
-                label("Seen here", CGPoint(x: c.x, y: c.y - 0.24 * unit - 12), Theme.warn, hint)
+                label("Seen here", CGPoint(x: c.x - 4, y: c.y - 6), Theme.warn, hint)
             }
 
             // The lantern
@@ -131,7 +131,7 @@ struct CurfewWalkthroughScene: View {
             let unseen = ramp(t, 22.2, 22.6) * (1 - ramp(t, 29.6, 30))
             if unseen > 0 {
                 ctx.stroke(circle(m, 16), with: .color(.white.opacity(unseen)), style: StrokeStyle(lineWidth: 2, dash: [4, 3]))
-                label("Unseen", CGPoint(x: m.x, y: m.y - 28), Theme.ink, unseen)
+                label("Unseen", CGPoint(x: m.x, y: m.y + 44), Theme.ink, unseen)
             }
 
             // Time's up

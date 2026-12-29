@@ -7,6 +7,7 @@ struct CurfewGameView: View {
     let game: Game
     @Environment(AppState.self) private var app
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.dynamicTypeSize) private var typeSize
 
     @State private var topHeight: CGFloat = 60
     @State private var bottomHeight: CGFloat = 260
@@ -162,11 +163,12 @@ struct CurfewGameView: View {
             if let state, let common = store.common {
                 let panel = CurfewPanel.make(.init(state: state, config: game.config, el: now.el, durationS: common.durationS,
                                                    standing: standing, me: myCoordinate(now.date), sinceUpdate: now.sinceUpdate))
-                // At the largest text sizes the words scroll and the button stays put.
+                // At the largest text sizes the words scroll, so the map and the button stay put.
                 ViewThatFits(in: .vertical) {
                     CurfewPanelBody(panel: panel, state: state, role: role, playing: playing)
                     ScrollView { CurfewPanelBody(panel: panel, state: state, role: role, playing: playing) }
                 }
+                .frame(maxHeight: typeSize.isAccessibilitySize ? 230 : nil)
             } else {
                 HStack(spacing: 10) {
                     ProgressView().tint(Theme.neon)

@@ -25,6 +25,7 @@ struct CurfewMap: View, Equatable {
 
     @State private var camera: MapCameraPosition = .automatic
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.dynamicTypeSize) private var typeSize
     @Namespace private var scope
 
     nonisolated static func == (a: Self, b: Self) -> Bool {
@@ -109,7 +110,9 @@ struct CurfewMap: View, Equatable {
     }
 
     private var buttons: some View {
-        VStack(spacing: 8) {
+        // Large text leaves the map less height, so the buttons sit side by side.
+        let layout = typeSize.isAccessibilitySize ? AnyLayout(HStackLayout(spacing: 8)) : AnyLayout(VStackLayout(spacing: 8))
+        return layout {
             button("viewfinder", "Show the whole light") { frame(animated: true) }
             if let me {
                 button("location.fill", "Show where I am") {
@@ -184,7 +187,7 @@ struct MapWord: View {
             .fixedSize()
             .shadow(color: Theme.bg, radius: 1).shadow(color: Theme.bg, radius: 1).shadow(color: Theme.bg, radius: 2)
             // Labels share a small map, so they grow less than the rest of the screen.
-            .dynamicTypeSize(...DynamicTypeSize.accessibility1)
+            .dynamicTypeSize(...DynamicTypeSize.xxLarge)
     }
 }
 
