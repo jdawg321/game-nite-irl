@@ -1,0 +1,7 @@
+{
+  "private": true,
+  "type": "module",
+  "description": "Runs the migrations and SQL tests on a throwaway local Postgres. Never talks to Supabase.",
+  "scripts": { "test": "node run.mjs" },
+  "dependencies": { "@electric-sql/pglite": "0.6.4" }
+}
