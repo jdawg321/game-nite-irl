@@ -237,13 +237,21 @@ enum Moment: Equatable {
 private struct MomentCard: View {
     let moment: Moment
     let close: () -> Void
+    @Environment(\.dynamicTypeSize) private var typeSize
+
+    /// Large text drops the extras: the shield below always has to stay in reach.
+    private var short: Bool { typeSize.isAccessibilitySize }
 
     var body: some View {
         VStack(spacing: 12) {
-            Image(systemName: moment.icon).font(.system(size: 34, weight: .bold)).foregroundStyle(Theme.warn)
-                .accessibilityHidden(true)
+            if !short {
+                Image(systemName: moment.icon).font(.system(size: 34, weight: .bold)).foregroundStyle(Theme.warn)
+                    .accessibilityHidden(true)
+            }
             Text(moment.title).font(.display(24, .bold)).multilineTextAlignment(.center)
-            Text(moment.text).font(.gn(.subheadline)).foregroundStyle(Theme.ink.opacity(0.85)).multilineTextAlignment(.center)
+            if !short {
+                Text(moment.text).font(.gn(.subheadline)).foregroundStyle(Theme.ink.opacity(0.85)).multilineTextAlignment(.center)
+            }
             Button("Got it", action: close).buttonStyle(.cta)
         }
         .padding(20)

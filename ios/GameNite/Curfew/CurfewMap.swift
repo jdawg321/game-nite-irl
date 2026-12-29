@@ -163,7 +163,7 @@ struct CurfewMap: View, Equatable {
         let rects = pts.map { MKMapRect(origin: MKMapPoint($0), size: MKMapSize(width: 1, height: 1)) }
         let all = rects.dropFirst().reduce(rects[0]) { $0.union($1) }
         // Room for "You · outside" next to the dot.
-        return outside.isEmpty ? all : all.insetBy(dx: -all.width * 0.14, dy: -all.height * 0.06)
+        return outside.isEmpty ? all : all.insetBy(dx: -all.width * 0.18, dy: -all.height * 0.06)
     }
 }
 
@@ -179,15 +179,19 @@ struct MapWord: View {
     let text: String
     var tint: Color = .white
 
+    /// Labels share a small map, so they grow less than the rest of the screen.
+    private static var font: Font {
+        let size = min(UIFontMetrics(forTextStyle: .body).scaledValue(for: 13), 16)
+        return Font(GNType.uiFont(.text, size: size, weight: .heavy))
+    }
+
     var body: some View {
         Text(text)
-            .font(.text(13, .heavy))
+            .font(Self.font)
             .foregroundStyle(tint)
             .lineLimit(1)
             .fixedSize()
             .shadow(color: Theme.bg, radius: 1).shadow(color: Theme.bg, radius: 1).shadow(color: Theme.bg, radius: 2)
-            // Labels share a small map, so they grow less than the rest of the screen.
-            .dynamicTypeSize(...DynamicTypeSize.xxLarge)
     }
 }
 
