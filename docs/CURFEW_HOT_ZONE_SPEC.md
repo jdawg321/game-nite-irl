@@ -56,7 +56,7 @@ The game area (start point + boundary_m) IS the full light. Suggested by expecte
 - Hint every hintEveryMin of play: one random runner who isn't unseen. Hunters get a circle of radius 45 m that contains the spot but is not centered on it. Never says who. Shown for 60 s.
 - Lanterns at 20%, 40%, 60% of play: random spot within 70% of the current light's radius. A runner within 15 m for 10 s takes one of lanternSpots and is unseen (no hints about them) for 20% of play. It goes out when spots run out or after 15% of play. Hunters see it too.
 - Outside the light (distance > radius + min(accuracy,15)) for 60 s in total since they left: hunters see that runner live until they are back in. The runner is warned at once (push light_warning at most once per 2 min, screen warning, haptic).
-- A runner's phone silent for 90 s: hunters see the last known spot, marked old.
+- A runner's phone silent for 90 s: hunters see the last known spot, marked old. If it never sent a location there is no spot, so after 90 s of play hunters get the runner's name instead.
 - Tag = light touch. Runner calls `curfew_tagged(gid uuid, by_user uuid default null)`; they become a hunter at once; by_user must be a current hunter, gets +1 tag. `curfew_undo_tag(gid uuid, uid uuid)`: organizer only, live game, puts a mistaken tag back.
 - Ends when no runners are left ('Every runner was caught') or time runs out ('1 runner made it' / 'N runners made it'). Everyone free at the end shares 1st; the rest rank by how long they lasted; starting hunters are listed by tags.
 curfew_state fields:
@@ -66,12 +66,13 @@ curfew_state fields:
  "counts":{"runners","hunters"},
  "hint":{"lat","lng","radius_m","at_s"}|null (hunters and watching organizer only),"next_hint_s",
  "taggers":[{"user_id","name"}] (runners only: current hunters, for "Who tagged you?"),
- "people":[{"user_id","name","lat","lng","group":"me|hunter|runner","stale":bool,"outside":bool,"recorded_at"}]}
+ "people":[{"user_id","name","lat","lng","group":"me|hunter|runner","stale":bool,"outside":bool,"recorded_at"}],
+ "no_location":[{"user_id","name"}] (from 90 s of play: hunters get runners whose phone never sent a location, a watching organizer gets anyone)}
 people: hunters get fellow hunters + exposed or silent runners; runners get only themselves; a watching organizer gets everyone. Before play begins hunters learn nothing about runners.
 curfew_results: {"me":{...same ids},"survivors":[{"user_id","name"}],"runners":[{"user_id","name","place","lasted_s","survived","shared"}],"hunters":[{"user_id","name","tags","started":bool}],"most_tags":{"name","tags"}|null}
 
 ## Hot Zone rules
-Config keys (defaults): headStart false, durationMin 20, zones 5 (3..7), zoneRadiusM 20, takeS 20, multiplier 3, minPlayers 4, capacity 50, accuracyMax 20.
+Config keys (defaults): headStart false, headStartMin 3, durationMin 20, zones 5 (3..7), zoneRadiusM 20, takeS 20, multiplier 3, minPlayers 4, capacity 50, accuracyMax 20.
 Suggested by expected players: up to 17: 3 zones, 15 min, radius 20 m, area 230 m. 18 to 31: 5, 20 min, 20 m, 230 m. 32+: 7, 20 min, 25 m, 280 m.
 - `set_zones(gid uuid, p_zones jsonb)` organizer, before start: [{"name","lat","lng"}], 3 to 7, names 1 to 16 characters and unique, each wholly inside the area, centers at least 2.5 radii apart. Plain-English errors. Changing the start point or the radius later must not leave invalid zones: start refuses with a clear message.
 - `game_zones(gid uuid) returns jsonb` (client; organizer, or a member): [{"id","name","lat","lng","radius_m"}].

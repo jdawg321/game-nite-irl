@@ -106,6 +106,26 @@ select pg_temp.fails('another organizer can''t switch it', format('select public
 select pg_temp.as_user(1);
 select public.set_game_mode(pg_temp.id('c'), 'curfew', '{"minPlayers":3}');
 
+-- A Hot Zone head start: the minutes are kept and the clock waits for them.
+insert into ids values ('hs', public.create_game('Head Start', 'instant', null, 'Provo', '{"headStart":true,"headStartMin":4,"minPlayers":2,"zones":3}', 'hot_zone'));
+select pg_temp.ok('Hot Zone keeps the head start minutes',
+  (select config @> '{"headStart":true,"headStartMin":4}' from public.games where id = pg_temp.id('hs')));
+select public.update_game_config(pg_temp.id('hs'), '{"headStartMin":3}');
+do $$ declare i int; begin
+  for i in 2..3 loop
+    perform pg_temp.as_user(i);
+    perform public.join_game((select join_code from public.games where id = pg_temp.id('hs')), array['hot_zone']);
+  end loop;
+end $$;
+select pg_temp.as_user(1);
+select public.set_start_point(pg_temp.id('hs'), 40.2338, -111.6585, 230);
+select public.set_zones(pg_temp.id('hs'), '[{"name":"A","lat":40.2338,"lng":-111.6585},{"name":"B","lat":40.2347,"lng":-111.6585},{"name":"C","lat":40.2329,"lng":-111.6585}]');
+select public.open_lobby(pg_temp.id('hs'));
+select public.start_game(pg_temp.id('hs'));
+select pg_temp.ok('Hot Zone play waits for the head start',
+  (select seek_starts_at - started_at = interval '3 minutes 10 seconds' and ends_at - seek_starts_at = interval '20 minutes'
+     from public.games where id = pg_temp.id('hs')));
+
 -- ---------- joining ----------
 select pg_temp.as_user(2);
 select pg_temp.fails('an old app can''t join Curfew',

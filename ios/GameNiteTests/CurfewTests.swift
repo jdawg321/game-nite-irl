@@ -241,6 +241,31 @@ struct CurfewPanelTests {
         #expect(CurfewPanel.silentText(last: now.addingTimeInterval(-95), now: now, hunter: true)?.contains("last spot") == false)
     }
 
+    @Test func warnsWhenYourPhoneNeverSentAnything() {
+        let now = Date(timeIntervalSince1970: 1_800_000_000)
+        // Just opened the app: give it time to send.
+        #expect(CurfewPanel.silentText(last: nil, since: now.addingTimeInterval(-10), now: now, hunter: false) == nil)
+        #expect(CurfewPanel.silentText(last: nil, since: now.addingTimeInterval(-40), now: now, hunter: false)
+                == "Your location hasn't sent yet. Check your signal. Hunters are told when a runner's phone is quiet.")
+        #expect(CurfewPanel.silentText(last: nil, since: now.addingTimeInterval(-40), now: now, hunter: true)
+                == "Your location hasn't sent yet. Check your signal.")
+    }
+
+    @Test func huntersHearAboutRunnersWithoutALocation() {
+        let sam = CurfewName(userId: UUID(), name: "Sam"), ava = CurfewName(userId: UUID(), name: "Ava")
+        #expect(input(.hunter, 500) { $0.state.noLocation = [sam] }.text == "Sam hasn't sent a location, so there's no dot for them.")
+        #expect(input(.hunter, 500) { $0.state.noLocation = [sam, ava] }.text == "Sam and Ava haven't sent a location, so there's no dot for them.")
+    }
+
+    @Test func aPlayingOrganizerOnlyKnowsTheHuntersTheirScreenShows() {
+        let me = UUID(), hunter = UUID(), runner = UUID()
+        func person(_ id: UUID, _ group: String) -> CurfewState.Person { .init(userId: id, name: nil, lat: 0, lng: 0, group: group) }
+        let asRunner = CurfewState(me: .init(role: .runner), taggers: [CurfewName(userId: hunter, name: nil)], people: [person(me, "me")])
+        #expect(asRunner.knownHunters(me: me) == [hunter])
+        let asHunter = CurfewState(me: .init(role: .hunter), people: [person(me, "me"), person(hunter, "hunter"), person(runner, "runner")])
+        #expect(asHunter.knownHunters(me: me) == [me, hunter])
+    }
+
     @Test func theTimerNamesYourSide() {
         let c = GameConfig(mode: .curfew)
         #expect(PhaseCopy.curfew(role: .runner, config: c).headStartTitle == "Run! Hunters released in")

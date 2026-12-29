@@ -35,7 +35,7 @@ begin
       'hunters',2,'method','random','headStart',true,'headStartMin',2,'durationMin',20,
       'lightEndPct',59,'hintEveryMin',2,'lanternSpots',2,'minPlayers',4,'capacity',50,'accuracyMax',20);
     when 'hot_zone' then return jsonb_build_object(
-      'headStart',false,'durationMin',20,'zones',5,'zoneRadiusM',20,'takeS',20,'multiplier',3,
+      'headStart',false,'headStartMin',3,'durationMin',20,'zones',5,'zoneRadiusM',20,'takeS',20,'multiplier',3,
       'minPlayers',4,'capacity',50,'accuracyMax',20);
     else raise exception 'Game Nite doesn''t have that game' using errcode = '22023';
   end case;

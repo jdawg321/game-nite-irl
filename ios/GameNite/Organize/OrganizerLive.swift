@@ -130,9 +130,12 @@ struct OrganizerCurfew: Codable, Equatable {
     var hint: Hint?
     var nextHintS: Double?
     var people: [OrganizerPerson]?
+    /// Players whose phone never sent a location, so they aren't on the map.
+    var noLocation: [CurfewName]?
 
     enum CodingKeys: String, CodingKey {
         case light, lantern, counts, hint, people
+        case noLocation = "no_location"
         case nextLanternS = "next_lantern_s"
         case nextHintS = "next_hint_s"
     }

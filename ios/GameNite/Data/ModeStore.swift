@@ -53,6 +53,10 @@ final class ModeStore {
     var report: (Error) -> Void = { _ in }
     /// The server says the game was paused, resumed or ended before the game row caught up.
     var phaseChanged: () async -> Void = {}
+    /// Asks the server for mode_state or mode_results. Tests swap it out.
+    var fetch: (_ fn: String, _ gid: UUID) async throws -> Data = { fn, gid in
+        try await supabase.rpc(fn, params: GameParam(gid: gid)).execute().data
+    }
 
     private(set) var gameId: UUID?
     private var pollTask: Task<Void, Never>?
@@ -136,7 +140,7 @@ final class ModeStore {
         asked += 1
         let mine = asked
         do {
-            let data = try await supabase.rpc("mode_state", params: GameParam(gid: gid)).execute().data
+            let data = try await fetch("mode_state", gid)
             guard gid == gameId, mine > applied else { return }
             applied = mine
             let before = common?.phase
@@ -164,10 +168,16 @@ final class ModeStore {
         receivedAt = date
     }
 
+    /// Runs in its own task: the caller may be the poll that `sync` has just cancelled, or a
+    /// pull to refresh that let go, and neither may take the results down with it.
     func loadResults() async {
+        await Task { await fetchResults() }.value
+    }
+
+    private func fetchResults() async {
         guard let gid = gameId, !demo else { return }
         do {
-            let data = try await supabase.rpc("mode_results", params: GameParam(gid: gid)).execute().data
+            let data = try await fetch("mode_results", gid)
             guard gid == gameId else { return }
             try applyResults(data)
             offline = false

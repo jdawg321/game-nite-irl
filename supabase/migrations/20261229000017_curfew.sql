@@ -6,7 +6,8 @@
 -- Every *_s column is seconds of play (see mode_elapsed), so pauses never count.
 -- Who sees whom is decided only in curfew_state:
 --   runners   themselves
---   hunters   each other, plus runners who are exposed (too long outside the light) or silent
+--   hunters   each other, plus runners who are exposed (too long outside the light) or silent.
+--             A runner with no location at all has no spot to show, so they get the name
 --   organizer everyone, only while not playing
 
 create table public.curfew_games (
@@ -418,7 +419,15 @@ begin
            where pp.game_id = gid) q
        where q.user_id = uid
           or not playing
-          or (my_role = 'hunter' and (q.role = 'hunter' or (q.role = 'runner' and el >= 0 and (q.exposed or q.quiet))))));
+          or (my_role = 'hunter' and (q.role = 'hunter' or (q.role = 'runner' and el >= 0 and (q.exposed or q.quiet))))),
+    -- Nothing has ever come from their phone. Same 90 seconds as a phone that goes quiet.
+    'no_location', case when el >= 90 and sees_hints then (
+      select coalesce(jsonb_agg(jsonb_build_object('user_id', pr.id, 'name', pr.display_name) order by pr.display_name, pr.id), '[]')
+        from public.game_players p
+        join public.game_roles r on r.game_id = p.game_id and r.user_id = p.user_id
+        join public.profiles pr on pr.id = p.user_id
+       where p.game_id = gid and p.status = 'joined' and (r.role = 'runner' or not playing)
+         and not exists(select 1 from public.player_positions pp where pp.game_id = gid and pp.user_id = p.user_id)) else '[]'::jsonb end);
 end $$;
 
 -- ---------- results ----------

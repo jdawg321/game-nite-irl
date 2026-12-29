@@ -281,6 +281,24 @@ select pg_temp.ok('silent: a quiet hunter''s dot is marked old too', (select p->
 select pg_temp.pos(pg_temp.id('g'), 7, 0, -100);
 select pg_temp.ok('silent: hidden again the moment they report, before the next tick', pg_temp.person(pg_temp.sees(pg_temp.id('g'), 2), 7) is null);
 
+-- ---------- phones that never send anything ----------
+select pg_temp.make('noloc', '{2,3,4,5}', '{2}');
+select pg_temp.start(pg_temp.id('noloc'));
+select pg_temp.pos(pg_temp.id('noloc'), n, 10 * n, 0) from unnest('{2,4,5}'::int[]) n;
+select pg_temp.tick(pg_temp.id('noloc'), 89);
+select pg_temp.ok('no location: nothing is said before 90 seconds of play',
+  pg_temp.sees(pg_temp.id('noloc'), 2)->'no_location' = '[]' and pg_temp.sees(pg_temp.id('noloc'), 1)->'no_location' = '[]');
+select pg_temp.tick(pg_temp.id('noloc'), 90);
+select pg_temp.ok('no location: then hunters and the watching organizer get the name',
+  (select bool_and(pg_temp.sees(pg_temp.id('noloc'), n)->'no_location' = jsonb_build_array(jsonb_build_object('user_id', pg_temp.u(3), 'name', 'Player 03'))) from unnest('{1,2}'::int[]) n));
+select pg_temp.ok('no location: runners aren''t told, not even about themselves',
+  (select bool_and(pg_temp.sees(pg_temp.id('noloc'), n)->'no_location' = '[]') from unnest('{3,4}'::int[]) n));
+select pg_temp.pos(pg_temp.id('noloc'), 3, 0, 20);
+select pg_temp.ok('no location: over with their first location', pg_temp.sees(pg_temp.id('noloc'), 2)->'no_location' = '[]');
+delete from public.player_positions where game_id = pg_temp.id('noloc') and user_id = pg_temp.u(2);
+select pg_temp.ok('no location: a missing hunter is only the organizer''s business',
+  pg_temp.sees(pg_temp.id('noloc'), 2)->'no_location' = '[]' and jsonb_array_length(pg_temp.sees(pg_temp.id('noloc'), 1)->'no_location') = 1);
+
 -- ---------- lanterns ----------
 select pg_temp.tick(pg_temp.id('g'), 239);
 select pg_temp.ok('lantern: none before 20%', pg_temp.sees(pg_temp.id('g'), 4)->'lantern' = 'null');

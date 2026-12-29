@@ -58,7 +58,7 @@ struct GameModeTests {
                                            "hidersSeeSeekers", "distRef", "hiderRank", "pingEnabled", "pingEveryMin"])
         #expect(try keys(GameConfig(mode: .curfew)) == ["hunters", "method", "headStart", "headStartMin", "durationMin", "lightEndPct",
                                                         "hintEveryMin", "lanternSpots", "minPlayers", "capacity", "accuracyMax"])
-        #expect(try keys(GameConfig(mode: .hotZone)) == ["headStart", "durationMin", "zones", "zoneRadiusM", "takeS", "multiplier",
+        #expect(try keys(GameConfig(mode: .hotZone)) == ["headStart", "headStartMin", "durationMin", "zones", "zoneRadiusM", "takeS", "multiplier",
                                                          "minPlayers", "capacity", "accuracyMax"])
     }
 
@@ -147,6 +147,28 @@ struct ModeStoreTests {
         #expect(s.gameId == g.id)
         await s.sync(game: nil, follow: true)
         #expect(s.gameId == nil)
+    }
+
+    /// The poll that sees the end is stopped by what it sets off, and the results still have to load.
+    @Test(arguments: [GameMode.curfew, .hotZone]) func resultsLoadWhenThePollSeesTheEndFirst(_ mode: GameMode) async throws {
+        let s = ModeStore()
+        var game = Game(id: UUID(), title: "T", kind: "instant", locationName: "", joinCode: "GN-AAAA", status: .active,
+                        config: GameConfig(mode: mode), mode: mode)
+        let over = state("over", 1200, mode: mode.rawValue)
+        s.fetch = { fn, _ in
+            // Like URLSession: a request made in a cancelled task fails.
+            try await Task.sleep(for: .milliseconds(5))
+            return fn == "mode_state" ? over : Data(#"{"mode":"\#(mode.rawValue)","end_reason":"Done","duration_s":1200}"#.utf8)
+        }
+        s.phaseChanged = {
+            game.status = .finished
+            await s.sync(game: game, follow: true)
+        }
+        await s.sync(game: game, follow: true)
+        for _ in 0..<200 where !s.resultsLoaded { try await Task.sleep(for: .milliseconds(10)) }
+        #expect(s.resultsLoaded)
+        #expect(mode == .curfew ? s.curfewResults != nil : s.hotZoneResults != nil)
+        #expect(!s.offline)
     }
 }
 

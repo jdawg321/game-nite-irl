@@ -5,9 +5,9 @@ import Foundation
 /// Sample data for screenshots: launch with -demoOrganizer and an argument starting with
 /// -demoCurfew. No network.
 ///
-/// Runner: HeadStart, Live, Closing, Still, Outside, Exposed, Lantern, LanternWait, Unseen, Silent,
+/// Runner: HeadStart, Live, Closing, Still, Outside, Exposed, Lantern, LanternWait, Unseen, Silent, NotSent,
 ///   Offline, Tag (the sheet), Tagged (just switched sides)
-/// Hunter: HunterWait, Hunter, HunterQuiet, HunterLantern
+/// Hunter: HunterWait, Hunter, HunterQuiet, HunterNoLocation, HunterLantern
 /// Both: Loading, Paused, Results, ResultsWon, ResultsHunter, ResultsNobody, ResultsStopped,
 ///   ResultsBig, ResultsMissing, Walkthrough
 @MainActor
@@ -36,6 +36,7 @@ enum CurfewDemo {
         if has("Lantern") { runner(app, el: 520) { $0.lantern = lantern } }
         if has("LanternWait") { runner(app, el: 520, at: (71, 66)) { $0.lantern = lantern; $0.me?.lanternProgressS = 5 } }
         if has("Unseen") { runner(app, el: 560) { $0.me?.unseenUntilS = 752; $0.nextLanternS = 720 } }
+        if has("NotSent") { runner(app, el: 520); app.live.lastReportAt = nil; app.live.trackingSince = .now.addingTimeInterval(-60) }
         if has("Silent") { runner(app, el: 520); app.live.lastReportAt = .now.addingTimeInterval(-44) }
         if has("Offline") { runner(app, el: 520); app.mode.offline = true }
         if has("Tag") || has("Tagged") { runner(app, el: 520) }
@@ -45,6 +46,9 @@ enum CurfewDemo {
         if has("HunterWait") { hunter(app, el: -84) { $0.people.removeAll { $0.group == "runner" }; $0.hint = nil } }
         if has("Hunter") { hunter(app, el: 520) }
         if has("HunterQuiet") { hunter(app, el: 555) { $0.hint = nil; $0.people.removeAll { $0.group == "runner" } } }
+        if has("HunterNoLocation") {
+            hunter(app, el: 555) { $0.hint = nil; $0.people.removeAll { $0.group == "runner" }; $0.noLocation = [CurfewName(userId: UUID(), name: "Priya")] }
+        }
         if has("HunterLantern") { hunter(app, el: 520) { $0.hint = nil; $0.people.removeAll { $0.group == "runner" }; $0.lantern = lantern } }
 
         // Results

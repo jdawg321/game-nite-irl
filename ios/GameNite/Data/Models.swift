@@ -129,7 +129,7 @@ struct GameConfig: Codable, Equatable {
             [.hunters, .method, .headStart, .headStartMin, .durationMin, .lightEndPct, .hintEveryMin,
              .lanternSpots, .minPlayers, .capacity, .accuracyMax]
         case .hotZone:
-            [.headStart, .durationMin, .zones, .zoneRadiusM, .takeS, .multiplier, .minPlayers, .capacity, .accuracyMax]
+            [.headStart, .headStartMin, .durationMin, .zones, .zoneRadiusM, .takeS, .multiplier, .minPlayers, .capacity, .accuracyMax]
         }
     }
 

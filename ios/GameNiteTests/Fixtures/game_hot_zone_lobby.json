@@ -1,5 +1,5 @@
 {
- "id": "454ed807-18db-4590-969e-ebc2c81310f9",
+ "id": "8ddcb804-5b0e-4bb0-9e6a-6741a3342a67",
  "kind": "instant",
  "mode": "hot_zone",
  "title": "Friday Night Hot Zone",
@@ -12,19 +12,20 @@
   "multiplier": 3,
   "accuracyMax": 20,
   "durationMin": 20,
-  "zoneRadiusM": 20
+  "zoneRadiusM": 20,
+  "headStartMin": 3
  },
  "status": "LOBBY",
  "ends_at": null,
  "ended_at": null,
  "emergency": false,
- "join_code": "GN-GPUD",
+ "join_code": "GN-CKB8",
  "paused_at": null,
  "start_lat": 40.2338,
  "start_lng": -111.6585,
  "starts_at": null,
  "boundary_m": 230,
- "created_at": "2026-12-29T02:19:06.978+00:00",
+ "created_at": "2026-12-29T02:37:00.931+00:00",
  "end_reason": null,
  "origin_lat": null,
  "origin_lng": null,
@@ -34,6 +35,6 @@
  "location_name": "Downtown Provo",
  "config_version": 1,
  "seek_starts_at": null,
- "lobby_opened_at": "2026-12-29T02:19:06.978+00:00",
+ "lobby_opened_at": "2026-12-29T02:37:00.931+00:00",
  "config_locked_at": null
 }

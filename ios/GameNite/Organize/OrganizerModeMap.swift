@@ -183,6 +183,10 @@ struct OrganizerModeMap: View {
             Banner(icon: "exclamationmark.triangle.fill",
                    text: "Outside the light: " + c.outside.map { $0.name ?? "Player" }.joined(separator: ", "), tint: Theme.outside)
         }
+        if let missing = c.noLocation, !missing.isEmpty {
+            Banner(icon: "location.slash", text: "No location from: " + missing.map(\.displayName).joined(separator: ", ")
+                   + ". Ask them to check their location settings.", tint: Theme.warn)
+        }
         VStack(alignment: .leading, spacing: 10) {
             if let light = c.light { line("sun.max.fill", light.text(t)) }
             if c.hint(at: t) != nil {

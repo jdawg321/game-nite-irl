@@ -31,6 +31,11 @@ async function apnsToken(keyId: string, p8: string): Promise<string> {
   return `${head}.${claims}.${b64url(new Uint8Array(sig))}`;
 }
 
+async function shortHash(text: string): Promise<string> {
+  const sum = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(text));
+  return Array.from(new Uint8Array(sum).slice(0, 8), (b) => b.toString(16).padStart(2, "0")).join("");
+}
+
 Deno.serve(async (req) => {
   let id: string | undefined;
   try { id = (await req.json())?.id; } catch { /* ignore */ }
@@ -67,7 +72,10 @@ Deno.serve(async (req) => {
   const safety = ["incident", "incident_update", "organizer_report"].includes(m.kind);
   const now = Math.floor(Date.now() / 1000);
   const expiration = m.kind === "ping" ? String(now + 60) : safety ? String(now + 3600) : "0";
-  const collapseId = safety ? m.id : `${m.kind}-${m.game_id ?? ""}`.slice(0, 64);
+  // Game moments are about different things (a hint, a lantern, your side changing), so one
+  // only replaces an older one with the same title. Apple allows 64 bytes, so the title is hashed.
+  const about = m.kind === "moment" ? `-${await shortHash(m.title)}` : "";
+  const collapseId = safety ? m.id : `${m.kind}-${m.game_id ?? ""}${about}`.slice(0, 64);
   let sent = 0, failed = 0;
   const dead: string[] = [];
   const reasons = new Set<string>();

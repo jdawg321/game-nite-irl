@@ -109,7 +109,8 @@ struct CurfewGameView: View {
             if !paused, store.offline || app.live.offline {
                 Banner(icon: "wifi.slash", text: "No connection. Reconnecting… The clock keeps running.", tint: Theme.warn)
             } else if !paused, now.el >= 0,
-                      let quiet = CurfewPanel.silentText(last: app.live.lastReportAt, now: now.date, hunter: role == .hunter) {
+                      let quiet = CurfewPanel.silentText(last: app.live.lastReportAt, since: app.location.canTrack ? app.live.trackingSince : nil,
+                                                                now: now.date, hunter: role == .hunter) {
                 Banner(icon: "wifi.exclamationmark", text: quiet, tint: Theme.warn)
             }
         }

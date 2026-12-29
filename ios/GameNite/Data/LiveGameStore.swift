@@ -16,6 +16,8 @@ final class LiveGameStore {
     var results: [ResultRow] = []
     var outOfBounds = false
     var lastReportAt: Date?
+    /// When this phone began following the game, for telling "nothing sent yet" from "just started".
+    var trackingSince: Date?
     /// Phones report about every 25 s, so 90 s of silence means something's wrong.
     static func isStale(_ last: Date, now: Date = .now) -> Bool { now.timeIntervalSince(last) > 90 }
     var findBusy = false
@@ -88,12 +90,13 @@ final class LiveGameStore {
         channel = nil
         gameId = nil
         positions = []; clue = nil; toConfirm = []; myFind = nil; results = []
-        outOfBounds = false; findMessage = nil; offline = false; lastReportAt = nil
+        outOfBounds = false; findMessage = nil; offline = false; lastReportAt = nil; trackingSince = nil
         ping = nil; reveal = nil; revealLoaded = false
         pingTask?.cancel(); pingTask = nil; pingScheduledFor = nil
     }
 
     private func startTracking(_ gid: UUID, every seconds: TimeInterval) {
+        if trackingSince == nil { trackingSince = .now }
         location.interval = seconds
         location.onSample = { [weak self] sample in
             Task { await self?.send(sample, gid: gid) }

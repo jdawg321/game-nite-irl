@@ -360,6 +360,9 @@ struct HotZoneGameView: View {
         if let last = app.live.lastReportAt, now.timeIntervalSince(last) > Self.quietAfter {
             warning("Your location hasn't sent since \(last.formatted(date: .omitted, time: .shortened)). You don't count in zones until it does.",
                     icon: "wifi.exclamationmark")
+        } else if app.live.lastReportAt == nil, app.location.canTrack, let since = app.live.trackingSince,
+                  now.timeIntervalSince(since) > Self.quietAfter {
+            warning("Your location hasn't sent yet. You don't count in zones until it does.", icon: "wifi.exclamationmark")
         } else if let acc = app.location.latest?.accuracy, acc > Self.worstAccuracyM {
             warning("GPS is weak here, so you may not count in a zone. Step into the open.", icon: "location.slash")
         }

@@ -130,7 +130,7 @@ struct CurfewPanel: Equatable {
 
     private static func hunting(_ i: Input) -> CurfewPanel {
         let next = i.state.nextHintS.flatMap { $0 > i.el && $0 < i.durationS ? "Next hint in \(PhaseHeader.clock($0 - i.el))" : nil }
-        let extra = seenText(i.state.people)
+        let extra = seenText(i.state.people, noLocation: i.state.noLocation)
         if let h = i.state.hint, h.isShowing(at: i.el) {
             return CurfewPanel(note: "Hint from \(CurfewWords.lasted(i.el - h.atS)) ago", aside: next, tone: .hint, icon: "eye.fill",
                                title: "Someone was in the gold circle",
@@ -152,7 +152,7 @@ struct CurfewPanel: Equatable {
     }
 
     /// Who hunters can see right now, and why.
-    static func seenText(_ people: [CurfewState.Person]) -> String? {
+    static func seenText(_ people: [CurfewState.Person], noLocation: [CurfewName] = []) -> String? {
         let runners = people.filter { $0.group == "runner" }
         let live = runners.filter { $0.outside && !$0.stale }.map(\.displayName)
         let quiet = runners.filter(\.stale).map(\.displayName)
@@ -165,14 +165,21 @@ struct CurfewPanel: Equatable {
         } else if !quiet.isEmpty {
             parts.append("\(quiet.count) phones went quiet. Gray dots are their last known spots.")
         }
+        if !noLocation.isEmpty {
+            parts.append("\(CurfewWords.names(noLocation.map(\.displayName))) \(noLocation.count == 1 ? "hasn't" : "haven't") sent a location, so there's no dot for them.")
+        }
         return parts.isEmpty ? nil : parts.joined(separator: " ")
     }
 
     // MARK: Your own phone
 
     /// Shown when your phone hasn't reported for a while. For runners that has a cost.
-    static func silentText(last: Date?, now: Date, hunter: Bool) -> String? {
-        guard let last else { return nil }
+    /// `since` is when this phone began following the game, for when nothing was ever sent.
+    static func silentText(last: Date?, since: Date? = nil, now: Date, hunter: Bool) -> String? {
+        guard let last else {
+            guard let since, now.timeIntervalSince(since) >= CurfewRules.silentWarnS else { return nil }
+            return "Your location hasn't sent yet. Check your signal." + (hunter ? "" : " Hunters are told when a runner's phone is quiet.")
+        }
         let quiet = now.timeIntervalSince(last)
         guard quiet >= CurfewRules.silentWarnS else { return nil }
         let base = "Your location hasn't sent for \(CurfewWords.lasted(quiet))."

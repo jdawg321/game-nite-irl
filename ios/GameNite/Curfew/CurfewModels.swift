@@ -16,9 +16,20 @@ struct CurfewState: Codable, Equatable {
     /// Runners only: the current hunters, for "Who tagged you?".
     var taggers: [CurfewName] = []
     var people: [Person] = []
+    /// Hunters only: runners whose phone never sent a location, so they have no dot.
+    var noLocation: [CurfewName] = []
+
+    /// Everyone this phone already shows as a hunter: runners get the list for "Who tagged
+    /// you?", hunters see each other, and you know your own side.
+    func knownHunters(me id: UUID?) -> Set<UUID> {
+        var ids = Set(taggers.map(\.userId) + people.filter { $0.group == "hunter" }.map(\.userId))
+        if let id, me?.role == .hunter { ids.insert(id) }
+        return ids
+    }
 
     enum CodingKeys: String, CodingKey {
         case me, light, lantern, counts, hint, taggers, people
+        case noLocation = "no_location"
         case nextLanternS = "next_lantern_s"
         case nextHintS = "next_hint_s"
     }
@@ -136,7 +147,8 @@ extension CurfewState {
                   hint: try c.decodeIfPresent(Hint.self, forKey: .hint),
                   nextHintS: try c.decodeIfPresent(Double.self, forKey: .nextHintS),
                   taggers: try c.decodeIfPresent([CurfewName].self, forKey: .taggers) ?? [],
-                  people: try c.decodeIfPresent([Person].self, forKey: .people) ?? [])
+                  people: try c.decodeIfPresent([Person].self, forKey: .people) ?? [],
+                  noLocation: try c.decodeIfPresent([CurfewName].self, forKey: .noLocation) ?? [])
     }
 }
 

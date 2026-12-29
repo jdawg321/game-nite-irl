@@ -5,6 +5,7 @@ import Foundation
 /// starting with -demoModes. No network.
 ///   -demoModesPick (add -demoModesCurfew / -demoModesHotZone), -demoModesNewCurfew, -demoModesNewHotZone
 ///   -demoModesCurfewRules, -demoModesCurfewPlayers, -demoModesCurfewMap, -demoModesCurfewTagged
+///   -demoModesCurfewPlaying (you organize and play), -demoModesNoLocation (add to -demoModesCurfewMap)
 ///   -demoModesHotZoneRules, -demoModesTeams, -demoModesZones, -demoModesZoneEdit, -demoModesHotZoneMap
 ///   -demoModesTeamBadge, -demoModesEvents, -demoModesDetail, -demoModesList, -demoModesDraft
 ///   -demoModesUnplaced (no zones yet), -demoModesSardines (Sardines controls, unchanged)
@@ -16,7 +17,8 @@ enum OrganizerDemo {
     /// The section to open in the game's controls.
     static func screen(_ args: [String]) -> OrganizerGameView.Section? {
         if args.contains("-demoModesTeams") { return .teams }
-        if args.contains("-demoModesCurfewPlayers") || args.contains("-demoModesCurfewTagged") { return .players }
+        if args.contains("-demoModesCurfewPlayers") || args.contains("-demoModesCurfewTagged")
+            || args.contains("-demoModesCurfewPlaying") { return .players }
         if args.contains("-demoModesCurfewMap") || args.contains("-demoModesHotZoneMap") { return .map }
         let rules = ["-demoModesCurfewRules", "-demoModesHotZoneRules", "-demoModesZones", "-demoModesZoneEdit", "-demoModesDraft",
                      "-demoModesUnplaced", "-demoModesSardines"]
@@ -37,7 +39,8 @@ enum OrganizerDemo {
     static func load(app: AppState, args: [String]) {
         guard args.contains(where: { $0.hasPrefix("-demoModes") }), let me = app.myUserId else { return }
         let store = app.organizer
-        let live = args.contains(where: ["-demoModesCurfewMap", "-demoModesCurfewTagged", "-demoModesHotZoneMap"].contains)
+        let playing = args.contains("-demoModesCurfewPlaying")
+        let live = playing || args.contains(where: ["-demoModesCurfewMap", "-demoModesCurfewTagged", "-demoModesHotZoneMap"].contains)
         let hot = args.contains(where: ["-demoModesHotZoneRules", "-demoModesTeams", "-demoModesZones", "-demoModesZoneEdit",
                                         "-demoModesHotZoneMap", "-demoModesTeamBadge", "-demoModesDetail", "-demoModesUnplaced"].contains)
         let mode: GameMode = args.contains("-demoModesSardines") ? .sardines : hot ? .hotZone : .curfew
@@ -48,7 +51,7 @@ enum OrganizerDemo {
         let names = ["Lucas", "Maya", "Priya", "Leo", "Dev", "Sam", "Jordan", "Ava", "Theo", "Nina", "Eli", "Kai"]
         store.roster = status == .draft ? [] : names.compactMap { name in
             // Watching a live game, you aren't one of the players.
-            if live, name == "Jordan" { return nil }
+            if live, !playing, name == "Jordan" { return nil }
             return Player(gameId: game.id, userId: name == "Jordan" ? me : UUID(), status: .joined, ready: name != "Eli",
                           volunteer: false, rules: .done, joinedAt: .now, profile: PlayerName(displayName: name))
         }
@@ -69,6 +72,16 @@ enum OrganizerDemo {
         app.games = [game]
         app.current = nil
         app.roster = []
+        if args.contains("-demoModesNoLocation") {
+            store.live?.curfew?.noLocation = store.roster.filter { $0.name == "Priya" }.map { CurfewName(userId: $0.userId, name: $0.name) }
+            store.live?.curfew?.people?.removeAll { $0.name == "Priya" }
+        }
+        if playing {
+            app.current = game
+            app.mode.loadDemo(.curfew, elapsed: 520)
+            app.mode.curfew = CurfewState(me: .init(role: .runner, startedAs: .runner), taggers: store.roster
+                .filter { store.roles[$0.userId] == .hunter }.map { CurfewName(userId: $0.userId, name: $0.name) })
+        }
 
         if args.contains("-demoModesEvents") || args.contains("-demoModesList") {
             var other = sample(.hotZone, status: .draft, organizer: me)

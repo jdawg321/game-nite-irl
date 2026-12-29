@@ -14,22 +14,22 @@
  "mode": "curfew",
  "hunters": [
   {
-   "name": "Theo",
+   "name": "Sam",
    "tags": 3,
    "started": true,
-   "user_id": "00000000-0000-0000-0000-000000000005"
+   "user_id": "00000000-0000-0000-0000-000000000006"
   },
   {
-   "name": "Ben",
+   "name": "Priya",
    "tags": 2,
    "started": true,
-   "user_id": "00000000-0000-0000-0000-000000000014"
+   "user_id": "00000000-0000-0000-0000-000000000007"
   },
   {
-   "name": "Leo",
+   "name": "Nina",
    "tags": 1,
    "started": false,
-   "user_id": "00000000-0000-0000-0000-000000000008"
+   "user_id": "00000000-0000-0000-0000-000000000009"
   }
  ],
  "runners": [
@@ -38,6 +38,14 @@
    "place": 1,
    "shared": true,
    "user_id": "00000000-0000-0000-0000-000000000004",
+   "lasted_s": 1200,
+   "survived": true
+  },
+  {
+   "name": "Leo",
+   "place": 1,
+   "shared": true,
+   "user_id": "00000000-0000-0000-0000-000000000008",
    "lasted_s": 1200,
    "survived": true
   },
@@ -58,26 +66,18 @@
    "survived": true
   },
   {
-   "name": "Priya",
+   "name": "Theo",
    "place": 1,
    "shared": true,
-   "user_id": "00000000-0000-0000-0000-000000000007",
+   "user_id": "00000000-0000-0000-0000-000000000005",
    "lasted_s": 1200,
    "survived": true
   },
   {
-   "name": "Sam",
-   "place": 1,
-   "shared": true,
-   "user_id": "00000000-0000-0000-0000-000000000006",
-   "lasted_s": 1200,
-   "survived": true
-  },
-  {
-   "name": "Eli",
+   "name": "Ben",
    "place": 6,
    "shared": true,
-   "user_id": "00000000-0000-0000-0000-000000000011",
+   "user_id": "00000000-0000-0000-0000-000000000014",
    "lasted_s": 900,
    "survived": false
   },
@@ -114,30 +114,34 @@
    "survived": false
   },
   {
-   "name": "Nina",
+   "name": "Eli",
    "place": 10,
    "shared": true,
-   "user_id": "00000000-0000-0000-0000-000000000009",
+   "user_id": "00000000-0000-0000-0000-000000000011",
    "lasted_s": 600,
    "survived": false
   },
   {
-   "name": "Leo",
+   "name": "Nina",
    "place": 12,
    "shared": false,
-   "user_id": "00000000-0000-0000-0000-000000000008",
+   "user_id": "00000000-0000-0000-0000-000000000009",
    "lasted_s": 300,
    "survived": false
   }
  ],
  "most_tags": {
-  "name": "Theo",
+  "name": "Sam",
   "tags": 3
  },
  "survivors": [
   {
    "name": "Ava",
    "user_id": "00000000-0000-0000-0000-000000000004"
+  },
+  {
+   "name": "Leo",
+   "user_id": "00000000-0000-0000-0000-000000000008"
   },
   {
    "name": "Lucas",
@@ -148,12 +152,8 @@
    "user_id": "00000000-0000-0000-0000-000000000002"
   },
   {
-   "name": "Priya",
-   "user_id": "00000000-0000-0000-0000-000000000007"
-  },
-  {
-   "name": "Sam",
-   "user_id": "00000000-0000-0000-0000-000000000006"
+   "name": "Theo",
+   "user_id": "00000000-0000-0000-0000-000000000005"
   }
  ],
  "duration_s": 1200,

@@ -500,10 +500,13 @@ struct OrganizerGameView: View {
         .padding(.vertical, 8)
     }
 
-    /// Hunters who started as hunters are turned away by the server. When you're playing, roles
-    /// are hidden here, so it's offered for everyone and gives nothing away.
+    /// Only for hunters, and when you're playing, only for people your own game screen already
+    /// shows as hunters. Offering it for everyone would let you test who has been caught.
     private func canUndoTag(_ p: Player, in game: Game) -> Bool {
-        game.mode == .curfew && game.status == .active && (rolesHidden || store.roles[p.userId] == .hunter)
+        guard game.mode == .curfew, game.status == .active else { return false }
+        guard rolesHidden else { return store.roles[p.userId] == .hunter }
+        guard app.current?.id == game.id, let state = app.mode.curfew else { return false }
+        return state.knownHunters(me: app.myUserId).contains(p.userId)
     }
 
     @ViewBuilder
