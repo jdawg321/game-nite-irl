@@ -119,6 +119,7 @@ struct LobbyView: View {
         ScrollView {
             VStack(alignment: .leading, spacing: 18) {
                 header
+                if game.mode == .hotZone, let team = app.myRole, team.teamName != nil { TeamBadge(team: team) }
                 stats
                 if !app.location.canTrack { locationCard }
                 if game.status == .lobby { actionCard } else { registeredCard }
@@ -149,7 +150,7 @@ struct LobbyView: View {
             Text(game.title)
                 .font(.display(32, .heavy, relativeTo: .largeTitle))
                 .foregroundStyle(Theme.ink)
-            Text("\(game.locationName.isEmpty ? "Location TBA" : game.locationName) · \(game.whenText)")
+            Text("\(game.mode.name) · \(game.locationName.isEmpty ? "Location TBA" : game.locationName) · \(game.whenText)")
                 .font(.gn(.subheadline)).foregroundStyle(Theme.muted)
             GettingThereButtons(game: game).padding(.top, 6)
         }

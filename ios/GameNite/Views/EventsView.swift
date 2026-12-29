@@ -75,6 +75,9 @@ struct EventsView: View {
             Task { await open(new) }
         }
         .task {
+            #if DEBUG
+            if ProcessInfo.processInfo.arguments.contains("-demoModesDetail") { detail = app.games.first }
+            #endif
             if let pending = app.pendingCode {
                 app.pendingCode = nil
                 await open(pending)
@@ -203,7 +206,7 @@ struct HeroGameCard: View {
                     .lineLimit(2)
                 Text([game.locationName.isEmpty ? nil : game.locationName, game.whenText].compactMap { $0 }.joined(separator: " · "))
                     .font(.gn(.subheadline)).foregroundStyle(Color(hex: 0xC9D1D9))
-                Text("Sardines · up to \(game.config.capacity) players · 13+")
+                Text(game.mode == .unknown ? GameMode.updateText : "\(game.mode.name) · up to \(game.config.capacity) players · 13+")
                     .font(.gn(.caption)).foregroundStyle(Theme.muted)
                 Button(action: action) {
                     Text(inGame ? "Go to game" : (game.status.isJoinable ? "Join game" : "In progress"))
@@ -234,7 +237,7 @@ struct GameRow: View {
                 .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
             VStack(alignment: .leading, spacing: 2) {
                 Text(game.title).font(.gn(.subheadline, .bold)).foregroundStyle(Theme.ink).lineLimit(1)
-                Text([game.whenText, game.locationName.isEmpty ? nil : game.locationName].compactMap { $0 }.joined(separator: " · "))
+                Text([game.mode == .unknown ? nil : game.mode.name, game.whenText, game.locationName.isEmpty ? nil : game.locationName].compactMap { $0 }.joined(separator: " · "))
                     .font(.gn(.caption)).foregroundStyle(Theme.muted).lineLimit(1)
             }
             Spacer(minLength: 8)
