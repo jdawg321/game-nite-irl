@@ -63,6 +63,12 @@ enum GNType {
 }
 
 extension Font {
+    /// Words drawn inside a picture, which has no room to grow: scales a little, then stops.
+    static func picture(_ size: CGFloat, _ weight: Font.Weight = .bold) -> Font {
+        let scaled = min(UIFontMetrics(forTextStyle: .body).scaledValue(for: size), size * 1.35)
+        return Font(GNType.uiFont(.text, size: scaled, weight: weight))
+    }
+
     /// Sora: headings, big numbers, buttons. Scales with Dynamic Type.
     static func display(_ size: CGFloat, _ weight: Font.Weight = .bold, relativeTo style: UIFont.TextStyle = .body) -> Font {
         let scaled = UIFontMetrics(forTextStyle: style).scaledValue(for: size)

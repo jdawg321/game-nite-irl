@@ -113,6 +113,7 @@ struct WalkthroughView: View {
     private var topBar: some View {
         HStack {
             Text("How \(walkthrough.gameName) works").font(.gn(.subheadline, .bold))
+                .lineLimit(1).minimumScaleFactor(0.5)
             Spacer()
             Button { finish(.skipped) } label: {
                 Text("Skip")
@@ -205,7 +206,7 @@ struct SardinesScene: View {
                 ctx.fill(circle(c, r), with: .color(color))
             }
             func label(_ s: String, _ c: CGPoint, _ color: Color = Theme.ink) {
-                ctx.draw(Text(s).font(.text(13, .bold)).foregroundStyle(color), at: c)
+                ctx.draw(Text(s).font(.picture(13)).foregroundStyle(color), at: c)
             }
             // Game area
             let area = CGRect(x: size.width * 0.04, y: size.height * 0.17, width: size.width * 0.92, height: size.height * 0.53)

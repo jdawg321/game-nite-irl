@@ -47,9 +47,12 @@ struct CurfewWalkthroughScene: View {
 
     static func radius(at t: Double) -> Double { 1 - 0.38 * SardinesScene.ramp(t, 6.4, 11.4) }
     static let taggedAt = 26.4
+    private static let bleed: CGFloat = 100
 
     var body: some View {
-        Canvas { ctx, size in
+        Canvas { ctx, full in
+            let size = CGSize(width: full.width - Self.bleed * 2, height: full.height - Self.bleed * 2)
+            ctx.translateBy(x: Self.bleed, y: Self.bleed)
             let ramp = SardinesScene.ramp
             let unit = min(size.width * 0.47, size.height * 0.27)
             let mid = CGPoint(x: size.width / 2, y: size.height * 0.40)
@@ -65,7 +68,7 @@ struct CurfewWalkthroughScene: View {
             func label(_ s: String, _ c: CGPoint, _ color: Color = Theme.ink, _ opacity: Double = 1) {
                 guard opacity > 0 else { return }
                 ctx.opacity = opacity
-                let word = ctx.resolve(Text(s).font(.text(13, .bold)).foregroundStyle(color))
+                let word = ctx.resolve(Text(s).font(.picture(13)).foregroundStyle(color))
                 let half = word.measure(in: size).width / 2 + 8
                 ctx.draw(word, at: CGPoint(x: min(max(c.x, half), size.width - half), y: c.y))
                 ctx.opacity = 1
@@ -141,6 +144,8 @@ struct CurfewWalkthroughScene: View {
                 label("They made it!", CGPoint(x: mid.x + 6, y: mid.y - 0.36 * unit), Theme.ok, won)
             }
         }
+        // Drawn past the edges so the dark covers the whole screen, not just the safe area.
+        .padding(-Self.bleed)
         .allowsHitTesting(false)
     }
 }
