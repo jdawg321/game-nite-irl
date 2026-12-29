@@ -130,7 +130,7 @@ struct CurfewMap: View, Equatable {
         Button(action: action) {
             Image(systemName: icon)
                 .font(.system(size: 17, weight: .semibold))
-                .foregroundStyle(Theme.ink)
+                .foregroundStyle(Theme.neon)
                 .frame(width: 44, height: 44)
                 .background(Theme.bg.opacity(0.9), in: Circle())
                 .overlay(Circle().strokeBorder(Theme.line, lineWidth: 1))

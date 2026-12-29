@@ -314,6 +314,12 @@ begin
   g := public.require_organizer(gid);
   if g.status in ('FINISHED','TERMINATED') then return; end if;
   if coalesce(trim(reason),'') = '' then raise exception 'A reason is required' using errcode = 'P0001'; end if;
+  if g.mode <> 'sardines' and g.status = 'ACTIVE' and public.mode_elapsed(g) >= 0 then
+    -- Count the seconds since the last tick. That can be what ends the game.
+    delete from public.mode_ticks where game_id = gid;
+    perform public.tick_game(gid);
+    if exists(select 1 from public.games where id = gid and status in ('FINISHED','TERMINATED')) then return; end if;
+  end if;
   update public.games set status = 'TERMINATED', ended_at = now(), end_reason = reason, paused_at = null,
          -- Stopped while paused: the pause still doesn't count as play (see mode_elapsed).
          ends_at = case when mode <> 'sardines' and paused_at is not null then ends_at + (now() - paused_at) else ends_at end
@@ -373,8 +379,10 @@ end $$;
 -- ---------- creating and changing a game ----------
 drop function public.create_game(text, text, timestamptz, text, jsonb);
 
-create function public.create_game(p_title text, p_kind text, p_starts_at timestamptz,
-                                   p_location text, p_config jsonb default '{}'::jsonb,
+-- p_starts_at has a default because the app leaves it out for an instant game. Without one the
+-- API couldn't find the function, so creating one failed.
+create function public.create_game(p_title text, p_kind text, p_starts_at timestamptz default null,
+                                   p_location text default '', p_config jsonb default '{}'::jsonb,
                                    p_mode text default 'sardines') returns uuid
 language plpgsql security definer set search_path = '' as $$
 declare gid uuid;

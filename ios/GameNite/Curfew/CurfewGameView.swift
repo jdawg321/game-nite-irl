@@ -34,7 +34,7 @@ struct CurfewGameView: View {
         }
         .background(Theme.bg)
         .sheet(isPresented: $askingWho, onDismiss: sendTag) {
-            WhoTaggedSheet(hunters: state?.taggers ?? []) { tag = $0; askingWho = false }
+            WhoTaggedSheet(hunters: state?.taggers ?? [], lastRunner: state?.counts?.runners == 1) { tag = $0; askingWho = false }
         }
         .onChange(of: state?.me?.role, initial: true) { _, new in
             guard let new, new != .unknown else { return }
@@ -369,6 +369,8 @@ private struct CurfewHaptics: ViewModifier {
 /// One tap on a name and you've switched sides. Closing it changes nothing.
 struct WhoTaggedSheet: View {
     let hunters: [CurfewName]
+    /// Everyone else is caught, so this tag ends the game for good.
+    var lastRunner = false
     let choose: (TagChoice) -> Void
     @Environment(\.dismiss) private var dismiss
 
@@ -376,7 +378,8 @@ struct WhoTaggedSheet: View {
         ScrollView {
             VStack(alignment: .leading, spacing: 10) {
                 Text("Who tagged you?").font(.display(24, .bold)).accessibilityAddTraits(.isHeader)
-                Text("They get the tag, and you become a hunter right away.")
+                Text(lastRunner ? "You're the last runner, so this ends the game. It can't be undone."
+                     : "They get the tag, and you become a hunter right away.")
                     .font(.gn(.subheadline)).foregroundStyle(Theme.muted)
                     .padding(.bottom, 6)
                 ForEach(hunters) { h in

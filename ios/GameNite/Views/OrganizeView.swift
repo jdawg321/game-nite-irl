@@ -524,7 +524,7 @@ struct OrganizerGameView: View {
                 .foregroundStyle(role == .hunter ? Theme.ctaInk : Theme.neon)
                 .padding(.horizontal, 10)
                 .frame(minHeight: 32)
-                .background(role == .hunter ? Theme.warn : Theme.neonSoft, in: Capsule())
+                .background(role == .hunter ? Theme.neon : Theme.neonSoft, in: Capsule())
                 .frame(minHeight: 44)
                 .contentShape(Rectangle())
                 .disabled(store.busy)
@@ -532,9 +532,9 @@ struct OrganizerGameView: View {
             } else if rolesHidden {
                 Pill(text: "Hidden")
             } else if role == .hunter {
-                Pill(text: "Hunter", tint: Theme.warn)
+                Pill(text: "Hunter", tint: Theme.neon)
             } else if role == .runner {
-                Pill(text: "Runner", tint: Theme.neon)
+                Pill(text: "Runner", tint: Theme.cta)
             }
         } else if manualPicking {
             Button(role == .hider ? "Hider ✓" : "Make hider") {

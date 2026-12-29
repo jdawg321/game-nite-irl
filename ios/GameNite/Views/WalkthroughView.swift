@@ -12,6 +12,7 @@ struct WalkthroughView: View {
 
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.accessibilityVoiceOverEnabled) private var voiceOver
+    @Environment(\.dynamicTypeSize) private var typeSize
     /// Seconds already played when the clock last (re)started.
     @State private var base: Double = 0
     @State private var startedAt = Date.now
@@ -126,18 +127,27 @@ struct WalkthroughView: View {
         }
     }
 
+    private func words(_ i: Int) -> some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Text(walkthrough.beats[i].title).font(.display(25, .bold))
+            Text(walkthrough.beats[i].text)
+                .font(.gn(.body)).foregroundStyle(Theme.ink.opacity(0.85))
+        }
+        .fixedSize(horizontal: false, vertical: true)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .accessibilityElement(children: .combine)
+        .accessibilityLabel("Step \(i + 1) of \(walkthrough.beats.count). \(walkthrough.beats[i].title). \(walkthrough.beats[i].text)")
+    }
+
     private func caption(_ i: Int) -> some View {
         let last = i == walkthrough.beats.count - 1
         return VStack(alignment: .leading, spacing: 12) {
-            VStack(alignment: .leading, spacing: 8) {
-                Text(walkthrough.beats[i].title).font(.display(25, .bold))
-                Text(walkthrough.beats[i].text)
-                    .font(.gn(.body)).foregroundStyle(Theme.ink.opacity(0.85))
+            // At the largest text sizes the words scroll, so the picture and the buttons stay in view.
+            ViewThatFits(in: .vertical) {
+                words(i)
+                ScrollView { words(i) }.id(i)
             }
-            .fixedSize(horizontal: false, vertical: true)
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .accessibilityElement(children: .combine)
-            .accessibilityLabel("Step \(i + 1) of \(walkthrough.beats.count). \(walkthrough.beats[i].title). \(walkthrough.beats[i].text)")
+            .frame(maxHeight: typeSize.isAccessibilitySize ? 220 : nil)
             if last {
                 Button("Got it") { finish(.done) }.buttonStyle(.cta)
             } else if manual {

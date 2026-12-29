@@ -8,7 +8,7 @@ extension Walkthrough {
                        text: c.headStart ? "Hunters wait at the start for \(count(c.headStartMin)). Use it to get away."
                            : "There's no head start, so get moving right away.")
         let light = Beat(title: "Stay in the light",
-                         text: "The circle on your map closes in. Spend a minute outside it and hunters see you live.")
+                         text: "The circle on your map gets smaller. Spend a minute outside it and hunters see you live.")
         let hints = Beat(title: "Hunters get hints",
                          text: "Every \(minutes(c.hintEveryMin)), they see a circle with a runner somewhere inside. It never says who.")
         let unseen = CurfewWords.span(Double(c.durationMin * 60) * CurfewRules.unseenShare)

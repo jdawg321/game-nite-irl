@@ -185,10 +185,10 @@ struct CurfewPanelTests {
     }
 
     @Test func theLightHasThreeStages() {
-        #expect(input(.runner, 200).note == "The light closes in 1:40")
+        #expect(input(.runner, 200).note == "The light shrinks in 1:40")
         #expect(input(.runner, 500).title == "Move toward the dashed circle")
         #expect(input(.runner, 500) { $0.me = light.end.coordinate }.title == "You're inside the last circle")
-        #expect(input(.runner, 1100).note == "The light has stopped closing")
+        #expect(input(.runner, 1100).note == "The light has stopped shrinking")
         #expect(input(.runner, 1200).note == "Time's up")
     }
 
@@ -207,7 +207,7 @@ struct CurfewPanelTests {
         let waiting = input(.runner, 300) { $0.state.lantern = lantern; $0.state.me?.lanternProgressS = 4; $0.sinceUpdate = 2 }
         #expect(waiting.title == "Stay here for 4 seconds" && waiting.progress == 0.6)
         // It goes out on time even if no update says so.
-        #expect(input(.runner, 420) { $0.state.lantern = lantern }.note == "The light is closing in")
+        #expect(input(.runner, 420) { $0.state.lantern = lantern }.note == "The light is shrinking")
         #expect(input(.runner, 300) { $0.state.lantern = lantern; $0.state.me?.unseenUntilS = 540 }.aside == "4:00 left")
     }
 

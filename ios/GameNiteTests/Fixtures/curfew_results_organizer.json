@@ -1,0 +1,150 @@
+{
+ "me": null,
+ "mode": "curfew",
+ "hunters": [
+  {
+   "name": "Theo",
+   "tags": 3,
+   "started": true,
+   "user_id": "00000000-0000-0000-0000-000000000005"
+  },
+  {
+   "name": "Ben",
+   "tags": 2,
+   "started": true,
+   "user_id": "00000000-0000-0000-0000-000000000014"
+  },
+  {
+   "name": "Leo",
+   "tags": 1,
+   "started": false,
+   "user_id": "00000000-0000-0000-0000-000000000008"
+  }
+ ],
+ "runners": [
+  {
+   "name": "Ava",
+   "place": 1,
+   "shared": true,
+   "user_id": "00000000-0000-0000-0000-000000000004",
+   "lasted_s": 1200,
+   "survived": true
+  },
+  {
+   "name": "Lucas",
+   "place": 1,
+   "shared": true,
+   "user_id": "00000000-0000-0000-0000-000000000003",
+   "lasted_s": 1200,
+   "survived": true
+  },
+  {
+   "name": "Maya",
+   "place": 1,
+   "shared": true,
+   "user_id": "00000000-0000-0000-0000-000000000002",
+   "lasted_s": 1200,
+   "survived": true
+  },
+  {
+   "name": "Priya",
+   "place": 1,
+   "shared": true,
+   "user_id": "00000000-0000-0000-0000-000000000007",
+   "lasted_s": 1200,
+   "survived": true
+  },
+  {
+   "name": "Sam",
+   "place": 1,
+   "shared": true,
+   "user_id": "00000000-0000-0000-0000-000000000006",
+   "lasted_s": 1200,
+   "survived": true
+  },
+  {
+   "name": "Eli",
+   "place": 6,
+   "shared": true,
+   "user_id": "00000000-0000-0000-0000-000000000011",
+   "lasted_s": 900,
+   "survived": false
+  },
+  {
+   "name": "Ivy",
+   "place": 6,
+   "shared": true,
+   "user_id": "00000000-0000-0000-0000-000000000015",
+   "lasted_s": 900,
+   "survived": false
+  },
+  {
+   "name": "Kai",
+   "place": 6,
+   "shared": true,
+   "user_id": "00000000-0000-0000-0000-000000000012",
+   "lasted_s": 900,
+   "survived": false
+  },
+  {
+   "name": "Zoe",
+   "place": 6,
+   "shared": true,
+   "user_id": "00000000-0000-0000-0000-000000000013",
+   "lasted_s": 900,
+   "survived": false
+  },
+  {
+   "name": "Dev",
+   "place": 10,
+   "shared": true,
+   "user_id": "00000000-0000-0000-0000-000000000010",
+   "lasted_s": 600,
+   "survived": false
+  },
+  {
+   "name": "Nina",
+   "place": 10,
+   "shared": true,
+   "user_id": "00000000-0000-0000-0000-000000000009",
+   "lasted_s": 600,
+   "survived": false
+  },
+  {
+   "name": "Leo",
+   "place": 12,
+   "shared": false,
+   "user_id": "00000000-0000-0000-0000-000000000008",
+   "lasted_s": 300,
+   "survived": false
+  }
+ ],
+ "most_tags": {
+  "name": "Theo",
+  "tags": 3
+ },
+ "survivors": [
+  {
+   "name": "Ava",
+   "user_id": "00000000-0000-0000-0000-000000000004"
+  },
+  {
+   "name": "Lucas",
+   "user_id": "00000000-0000-0000-0000-000000000003"
+  },
+  {
+   "name": "Maya",
+   "user_id": "00000000-0000-0000-0000-000000000002"
+  },
+  {
+   "name": "Priya",
+   "user_id": "00000000-0000-0000-0000-000000000007"
+  },
+  {
+   "name": "Sam",
+   "user_id": "00000000-0000-0000-0000-000000000006"
+  }
+ ],
+ "duration_s": 1200,
+ "end_reason": "5 runners made it"
+}

@@ -34,9 +34,6 @@ final class AppState {
     let live: LiveGameStore
     /// The new games (Curfew, Hot Zone): what mode_state says about the game you're in.
     let mode = ModeStore()
-    /// The same for a game you organize but aren't playing. The organizer's map calls
-    /// `watch.sync(game:follow:)` when it opens and `watch.stop()` when it closes.
-    let watch = ModeStore()
     /// Incident reports (the shield button) for players and organizers.
     let safety: SafetyStore
     /// A game to open on the Organize tab (from an incident alert or notification).
@@ -67,12 +64,10 @@ final class AppState {
         safety.report = { [weak self] error in self?.report(error) }
         live.report = { [weak self] error in self?.report(error) }
         mode.report = { [weak self] error in self?.report(error) }
-        watch.report = { [weak self] error in self?.report(error) }
         mode.phaseChanged = { [weak self] in
             guard let self, let id = self.current?.id else { return }
             await self.reloadCurrentGame(id, quiet: true)
         }
-        watch.phaseChanged = { [weak self] in await self?.organizer.loadDetail() }
         Push.onToken = { [weak self] token in Task { await self?.registerDevice(token) } }
         // Tapping a game notification opens the Game tab (Game over lands on the reveal there).
         Push.onOpen = { [weak self] kind, gameId in
@@ -153,7 +148,6 @@ final class AppState {
         organizer.reset()
         safety.stop()
         mode.stop()
-        watch.stop()
         organizerGameToOpen = nil
         stopPolling()
         phase = .signedOut
@@ -622,7 +616,6 @@ final class AppState {
         await loadGames()
         if let game = current { await reloadCurrentGame(game.id); await loadRoster(game.id) }
         await mode.refresh()
-        await watch.refresh()
     }
 
     // MARK: Push
@@ -670,7 +663,6 @@ final class AppState {
         organizer.demo = true
         safety.demo = true
         mode.demo = true
-        watch.demo = true
         organizer.games = [game]
         organizer.roster = players
         organizer.audit = [AuditEntry(id: 2, action: "open_lobby", detail: nil, at: .now),

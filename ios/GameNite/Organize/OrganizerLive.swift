@@ -184,10 +184,11 @@ struct OrganizerHotZone: Codable, Equatable {
         /// Who has it and what's happening there, in words.
         var statusText: String {
             var parts = [owner.map { "\(OrganizerHotZone.teamName($0)) has it" } ?? "Nobody has it"]
-            if contested == true {
-                parts.append("tied inside")
-            } else if let taking, taking != owner {
+            // Contested means both teams have someone inside, so one can still be taking it.
+            if let taking, taking != owner {
                 parts.append("\(OrganizerHotZone.teamName(taking)) is taking it")
+            } else if contested == true {
+                parts.append("both teams are inside")
             }
             return parts.joined(separator: " · ")
         }

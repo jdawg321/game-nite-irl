@@ -143,7 +143,7 @@ extension GameMode {
     var pitch: String {
         switch self {
         case .sardines: "One hides. Everyone who finds them squeezes in."
-        case .curfew: "Stay in the light, away from the hunters, as it closes in."
+        case .curfew: "Stay in the light, away from the hunters, as it shrinks."
         case .hotZone: "Two teams fight over zones. One is worth triple."
         case .unknown: GameMode.updateText
         }

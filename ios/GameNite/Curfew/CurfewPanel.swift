@@ -45,7 +45,7 @@ struct CurfewPanel: Equatable {
         let hold = i.state.light?.holdS ?? i.durationS * CurfewRules.lightHoldShare
         return CurfewPanel(note: i.config.headStart ? "Hunters are waiting" : "Get ready", icon: "figure.run",
                            title: i.config.headStart ? "Get away from the start" : "Hunters start when you do",
-                           text: "Stay inside the light. It starts closing \(CurfewWords.span(hold)) after the hunters go.")
+                           text: "Stay inside the light. It starts shrinking \(CurfewWords.span(hold)) after the hunters go.")
     }
 
     private static func hunterWaiting(_ i: Input) -> CurfewPanel {
@@ -111,16 +111,16 @@ struct CurfewPanel: Equatable {
         let shrinks = light.end.radiusM < light.start.radiusM - 1
         switch light.stage(at: i.el) {
         case .full where shrinks:
-            return CurfewPanel(note: "The light closes in \(PhaseHeader.clock(light.holdS - i.el))", aside: next,
+            return CurfewPanel(note: "The light shrinks in \(PhaseHeader.clock(light.holdS - i.el))", aside: next,
                                icon: "circle.dashed", title: "Stay in the light",
                                text: "The dashed circle is where it ends up. Step outside for a minute and hunters see you live.")
         case .closing where shrinks:
             let safe = i.me.map { light.end.beyondEdge($0) <= 0 } ?? false
-            return CurfewPanel(note: "The light is closing in", aside: next, icon: "arrow.down.right.and.arrow.up.left",
+            return CurfewPanel(note: "The light is shrinking", aside: next, icon: "arrow.down.right.and.arrow.up.left",
                                title: safe ? "You're inside the last circle" : "Move toward the dashed circle",
-                               text: "It keeps closing for \(PhaseHeader.clock(light.stillAtS - i.el)), then stays put until the end.")
+                               text: "It keeps shrinking for \(PhaseHeader.clock(light.stillAtS - i.el)), then stays put until the end.")
         default:
-            return CurfewPanel(note: shrinks ? "The light has stopped closing" : "The light is steady", aside: next, icon: "figure.run",
+            return CurfewPanel(note: shrinks ? "The light has stopped shrinking" : "The light is steady", aside: next, icon: "figure.run",
                                title: "Stay free until time runs out",
                                text: "This is all the light there is. Keep moving and watch for hunters.")
         }
@@ -189,7 +189,7 @@ extension PhaseCopy {
         let head = Walkthrough.count(c.headStartMin)
         switch role {
         case .hunter:
-            return PhaseCopy(pill: "Hunter", tint: Theme.warn, countdownPill: "You're a hunter",
+            return PhaseCopy(pill: "Hunter", tint: Theme.neon, countdownPill: "You're a hunter",
                              readyHelper: c.headStart ? "Stay at the start. Runners get a head start of \(head)." : "At 0:00, start hunting.",
                              headStartNote: "Runners are running", headStartTitle: "You're released in",
                              headStartHelper: "Stay at the start. Then you have \(Walkthrough.count(c.durationMin)) to tag everyone.")

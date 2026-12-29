@@ -241,7 +241,7 @@ struct OrganizerLiveTests {
         let h = try #require(live.hotZone)
         #expect(h.score?.blue == 246 && h.zones?.count == 2)
         #expect(h.zones?[0].statusText == "Blue has it · Gold is taking it")
-        #expect(h.zones?[1].statusText == "Nobody has it · tied inside")
+        #expect(h.zones?[1].statusText == "Nobody has it · both teams are inside")
         #expect(h.moment(at: 600) == "Oak is hot for 1:00")
         #expect(h.moment(at: 700) == "Next vote in 2:20")
         #expect(h.moment(at: 900) == "No more votes this game")

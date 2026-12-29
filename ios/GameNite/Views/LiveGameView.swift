@@ -280,20 +280,32 @@ struct PhaseHeader: View {
     }
 
     private func compact(_ phase: GamePhase, now: Date) -> some View {
-        HStack(spacing: 10) {
-            Pill(text: copy.pill, tint: copy.tint, filled: true)
-            Text(Self.label(phase)).font(.gn(.subheadline, .semibold))
-            Spacer()
-            if let target = phase.target {
-                Text(Self.clock(target.timeIntervalSince(now)))
-                    .font(.display(22, .heavy).monospacedDigit())
-                    .foregroundStyle(isLastMinute(phase, target: target, now: now) ? Theme.warn : Theme.neon)
-                    .contentTransition(.numericText())
-            }
+        // At large text sizes the label goes first: the side and the time always fit on one line.
+        ViewThatFits(in: .horizontal) {
+            row(phase, now: now, labeled: true)
+            row(phase, now: now, labeled: phase.target == nil)
+            row(phase, now: now, labeled: phase.target == nil).minimumScaleFactor(0.5)
         }
+        .lineLimit(1)
         .padding(.horizontal, 14).padding(.vertical, 10)
         .background(.ultraThinMaterial, in: Capsule())
         .overlay(Capsule().strokeBorder(Theme.line, lineWidth: 1))
+    }
+
+    private func row(_ phase: GamePhase, now: Date, labeled: Bool) -> some View {
+        HStack(spacing: 10) {
+            Pill(text: copy.pill, tint: copy.tint, filled: true)
+            if labeled { Text(Self.label(phase)).font(.gn(.subheadline, .semibold)) }
+            Spacer(minLength: 0)
+            if let target = phase.target {
+                let time = Self.clock(target.timeIntervalSince(now))
+                Text(time)
+                    .font(.display(22, .heavy).monospacedDigit())
+                    .foregroundStyle(isLastMinute(phase, target: target, now: now) ? Theme.warn : Theme.neon)
+                    .contentTransition(.numericText())
+                    .accessibilityLabel(labeled ? time : "\(Self.label(phase)) \(time)")
+            }
+        }
     }
 
     private func isLastMinute(_ phase: GamePhase, target: Date, now: Date) -> Bool {

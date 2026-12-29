@@ -1,0 +1,79 @@
+{
+ "me": {
+  "role": "hunter",
+  "tags": 0,
+  "exposed": false,
+  "outside": false,
+  "outside_s": 0,
+  "started_as": "hunter",
+  "tagged_at_s": null,
+  "unseen_until_s": null,
+  "lantern_progress_s": 0
+ },
+ "hint": {
+  "lat": 40.23499435253502,
+  "lng": -111.65747815638237,
+  "at_s": 240,
+  "radius_m": 45
+ },
+ "mode": "curfew",
+ "light": {
+  "end": {
+   "lat": 40.2341179234183,
+   "lng": -111.65810029137673,
+   "radius_m": 129.8
+  },
+  "start": {
+   "lat": 40.2338,
+   "lng": -111.6585,
+   "radius_m": 220
+  },
+  "hold_s": 300,
+  "shrink_s": 720
+ },
+ "phase": "live",
+ "counts": {
+  "hunters": 2,
+  "runners": 12
+ },
+ "people": [
+  {
+   "lat": 40.23478300136801,
+   "lng": -111.65714101691452,
+   "name": "Ben",
+   "group": "hunter",
+   "stale": false,
+   "outside": false,
+   "user_id": "00000000-0000-0000-0000-000000000014",
+   "recorded_at": "2026-12-29T02:19:06.97869+00:00"
+  },
+  {
+   "lat": 40.233535004436014,
+   "lng": -111.65804297275879,
+   "name": "Theo",
+   "group": "me",
+   "stale": false,
+   "outside": false,
+   "user_id": "00000000-0000-0000-0000-000000000005",
+   "recorded_at": "2026-12-29T02:19:06.978681+00:00"
+  }
+ ],
+ "ends_at": "2026-12-29T02:35:01.978+00:00",
+ "lantern": {
+  "n": 1,
+  "lat": 40.23372973046333,
+  "lng": -111.65961154371425,
+  "dwell_s": 10,
+  "lit_at_s": 240,
+  "radius_m": 15,
+  "ends_at_s": 420,
+  "spots_left": 2
+ },
+ "taggers": [],
+ "elapsed_s": 245,
+ "duration_s": 1200,
+ "next_hint_s": 360,
+ "next_lantern_s": 480,
+ "organizer_view": false,
+ "seek_starts_at": "2026-12-29T02:15:01.978+00:00"
+}

@@ -29,7 +29,7 @@ struct ModeCommon: Codable, Equatable {
 }
 
 /// Follows a live Curfew or Hot Zone game by asking the server for mode_state every 3 s.
-/// `AppState.mode` follows the game you're in; `AppState.watch` is for the organizer's map.
+/// This is for the game you're in. An organizer who only watches uses `OrganizerStore.live`.
 @MainActor @Observable
 final class ModeStore {
     var common: ModeCommon?

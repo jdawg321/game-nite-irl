@@ -5,11 +5,12 @@
 //   node supabase/tests/local/run.mjs curfew          one file (name, file name or path)
 //   ... -v                                            list the passing checks too
 //   ... --until 20261228000014                        stop after that migration
+//   ... --fixtures <folder>                           save the replies a test prints as FIXTURE, as JSON files
 //
 // Setup: npm install --ignore-scripts in this folder, or point PGLITE_DIR at a folder
 // whose node_modules already has @electric-sql/pglite 0.6.4.
 import { createRequire } from "node:module";
-import { existsSync, readdirSync, readFileSync } from "node:fs";
+import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { basename, dirname, join, resolve } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 
@@ -19,9 +20,12 @@ const migrationsDir = resolve(here, "../../migrations");
 
 const args = process.argv.slice(2);
 const verbose = args.includes("-v");
-const untilAt = args.indexOf("--until");
-const until = untilAt >= 0 ? args[untilAt + 1] : null;
-const names = args.filter((a, i) => a !== "-v" && a !== "--until" && (untilAt < 0 || i !== untilAt + 1));
+const option = (name) => (args.includes(name) ? args[args.indexOf(name) + 1] : null);
+const until = option("--until");
+const fixturesDir = option("--fixtures");
+const withValue = ["--until", "--fixtures"];
+const names = args.filter((a, i) => a !== "-v" && !withValue.includes(a) && !withValue.includes(args[i - 1]));
+if (fixturesDir) mkdirSync(fixturesDir, { recursive: true });
 
 const require = createRequire(join(process.env.PGLITE_DIR ? resolve(process.env.PGLITE_DIR) : here, "x.js"));
 let PGlite;
@@ -69,6 +73,12 @@ for (const f of readdirSync(migrationsDir).filter((f) => f.endsWith(".sql")).sor
   }
 }
 
+function notice(n, warnings) {
+  if (/mode_tick_failed/.test(n.message)) warnings.push(n.message);
+  const m = fixturesDir && /^FIXTURE (\w+) (.*)$/s.exec(n.message);
+  if (m) writeFileSync(join(fixturesDir, `${m[1]}.json`), JSON.stringify(JSON.parse(m[2]), null, 1) + "\n");
+}
+
 let failed = 0;
 for (const f of files) {
   const sql = readFileSync(f, "utf8");
@@ -77,7 +87,7 @@ for (const f of files) {
   const t0 = Date.now();
   try {
     // A file may end with a select of (check_name, result) instead of the raised list.
-    const results = await db.exec(sql, { onNotice: (n) => { if (/mode_tick_failed/.test(n.message)) warnings.push(n.message); } });
+    const results = await db.exec(sql, { onNotice: (n) => notice(n, warnings) });
     const list = results.filter((r) => r.fields?.map((x) => x.name).join() === "check_name,result").at(-1);
     checks = list?.rows.map((r) => ({ check: r.check_name, result: r.result })) ?? null;
   } catch (e) {

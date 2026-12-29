@@ -56,10 +56,10 @@ struct OrganizerModeMap: View {
             if let c = live.curfew?.counts {
                 HStack {
                     Label("\(c.runners) \(c.runners == 1 ? "runner" : "runners") left", systemImage: "figure.run")
-                        .foregroundStyle(Theme.neon)
+                        .foregroundStyle(Theme.cta)
                     Spacer()
-                    Label("\(c.hunters) \(c.hunters == 1 ? "hunter" : "hunters")", systemImage: "eye.fill")
-                        .foregroundStyle(Theme.warn)
+                    Label("\(c.hunters) \(c.hunters == 1 ? "hunter" : "hunters")", systemImage: "binoculars.fill")
+                        .foregroundStyle(Theme.neon)
                 }
                 .font(.gn(.subheadline, .semibold))
             }
@@ -131,7 +131,7 @@ struct OrganizerModeMap: View {
                     .font(.system(size: 14, weight: .bold))
                     .foregroundStyle(Theme.ctaInk)
                     .frame(width: 30, height: 30)
-                    .background(Theme.ok, in: Circle())
+                    .background(Theme.warn, in: Circle())
                     .overlay(Circle().strokeBorder(Theme.bg, lineWidth: 2))
                     .accessibilityLabel("Lantern")
             }
@@ -177,11 +177,11 @@ struct OrganizerModeMap: View {
 
     @ViewBuilder
     private func curfew(_ c: OrganizerCurfew, elapsed t: Double) -> some View {
-        OrganizerLegend(items: [("figure.run", Theme.neon, "Runner"), ("eye.fill", Theme.warn, "Hunter"),
-                                ("exclamationmark", Theme.crit, "Outside the light"), ("clock", Theme.muted, "Old spot")])
+        OrganizerLegend(items: [("figure.run", Theme.cta, "Runner"), ("binoculars.fill", Theme.neon, "Hunter"),
+                                ("exclamationmark", Theme.outside, "Outside the light"), ("clock", Theme.muted, "Old spot")])
         if !c.outside.isEmpty {
             Banner(icon: "exclamationmark.triangle.fill",
-                   text: "Outside the light: " + c.outside.map { $0.name ?? "Player" }.joined(separator: ", "), tint: Theme.crit)
+                   text: "Outside the light: " + c.outside.map { $0.name ?? "Player" }.joined(separator: ", "), tint: Theme.outside)
         }
         VStack(alignment: .leading, spacing: 10) {
             if let light = c.light { line("sun.max.fill", light.text(t)) }
@@ -242,11 +242,11 @@ struct OrganizerDot: View {
     private var look: (icon: String, tint: Color, word: String) {
         if person.isStale { return ("clock", Theme.muted, "old location") }
         switch person.group {
-        case "hunter": return ("eye.fill", Theme.warn, "hunter")
+        case "hunter": return ("binoculars.fill", Theme.neon, "hunter")
         case "blue": return ("b.circle.fill", Theme.neon, "Blue")
         case "gold": return ("g.circle.fill", Theme.warn, "Gold")
         default:
-            return person.outside == true ? ("exclamationmark", Theme.crit, "runner, outside the light") : ("figure.run", Theme.neon, "runner")
+            return person.outside == true ? ("exclamationmark", Theme.outside, "runner, outside the light") : ("figure.run", Theme.cta, "runner")
         }
     }
 
