@@ -39,21 +39,25 @@ struct ZoneMapEditor: View {
 
     var body: some View {
         GeometryReader { geo in
-            map
-                .safeAreaInset(edge: .top) { topBar }
-                .safeAreaInset(edge: .bottom) {
-                    ScrollView {
-                        panel.onGeometryChange(for: CGFloat.self) { $0.size.height } action: { panelHeight = $0 }
-                    }
-                    .scrollBounceBehavior(.basedOnSize)
-                    // Large text scrolls inside the panel instead of covering the map.
-                    .frame(height: min(panelHeight, geo.size.height * 0.62))
-                    .background(Theme.bg.opacity(0.94), in: RoundedRectangle(cornerRadius: 22, style: .continuous))
-                    .clipShape(RoundedRectangle(cornerRadius: 22, style: .continuous))
-                    .overlay(RoundedRectangle(cornerRadius: 22, style: .continuous).strokeBorder(Theme.line, lineWidth: 1))
-                    .padding(.horizontal, 14)
-                    .padding(.bottom, 8)
+            // The panel sits below the map, not over it, so no zone can hide behind it.
+            VStack(spacing: 8) {
+                map
+                    .safeAreaInset(edge: .top) { topBar }
+                    .clipShape(UnevenRoundedRectangle(bottomLeadingRadius: 22, bottomTrailingRadius: 22, style: .continuous))
+                    .ignoresSafeArea(edges: .top)
+                ScrollView {
+                    panel.onGeometryChange(for: CGFloat.self) { $0.size.height } action: { panelHeight = $0 }
                 }
+                .scrollBounceBehavior(.basedOnSize)
+                .scrollDismissesKeyboard(.interactively)
+                // Large text scrolls inside the panel instead of squeezing out the map.
+                .frame(height: min(panelHeight, geo.size.height * 0.6))
+                .background(Theme.surface, in: RoundedRectangle(cornerRadius: 22, style: .continuous))
+                .clipShape(RoundedRectangle(cornerRadius: 22, style: .continuous))
+                .overlay(RoundedRectangle(cornerRadius: 22, style: .continuous).strokeBorder(Theme.line, lineWidth: 1))
+                .padding(.horizontal, 14)
+                .padding(.bottom, 8)
+            }
         }
         .background(Theme.bg)
         .foregroundStyle(Theme.ink)
@@ -91,7 +95,7 @@ struct ZoneMapEditor: View {
                         .foregroundStyle(tint.opacity(pin.id == selected ? 0.4 : 0.18))
                         .stroke(tint, lineWidth: 3)
                     if pin.id == selected {
-                        MapCircle(center: pin.coordinate, radius: layout.zoneM * 1.25)
+                        MapCircle(center: pin.coordinate, radius: layout.zoneM * 1.5)
                             .foregroundStyle(.clear)
                             .stroke(tint, style: StrokeStyle(lineWidth: 2, dash: [6, 5]))
                     }
@@ -106,7 +110,6 @@ struct ZoneMapEditor: View {
             .coordinateSpace(name: "zonemap")
             .onTapGesture { select(nil) }
         }
-        .ignoresSafeArea(edges: .bottom)
     }
 
     private func color(_ pin: ZonePin) -> Color {
@@ -117,6 +120,7 @@ struct ZoneMapEditor: View {
     private func handle(_ pin: ZonePin, proxy: MapProxy) -> some View {
         let wrong = problem?.zones.contains(pin.id) == true
         return ZoneMapLabel(name: pin.trimmedName.isEmpty ? "No name" : pin.trimmedName, detail: wrong ? "Check this" : nil, tint: Theme.crit)
+            .offset(y: ZoneMapLabel.belowRing)
             .frame(minWidth: 60, minHeight: 60)
             .contentShape(Rectangle())
             .onTapGesture { select(pin.id) }
@@ -205,12 +209,20 @@ struct ZoneMapEditor: View {
                     .font(.gn(.footnote, .semibold)).foregroundStyle(Theme.warn)
                     .fixedSize(horizontal: false, vertical: true)
             }
-            Button(store.busy ? "Saving…" : "Save zones") {
-                naming = false
-                Task { if await store.saveZones(pins) { dismiss() } }
+            if problem != nil {
+                Button("Save zones") {}
+                    .buttonStyle(SecondaryButtonStyle(tint: Theme.muted))
+                    .disabled(true)
+            } else if !changed {
+                Button("Done") { dismiss() }.buttonStyle(.cta)
+            } else {
+                Button(store.busy ? "Saving…" : "Save zones") {
+                    naming = false
+                    Task { if await store.saveZones(pins) { dismiss() } }
+                }
+                .buttonStyle(.cta)
+                .disabled(store.busy)
             }
-            .buttonStyle(.cta)
-            .disabled(problem != nil || !changed || store.busy)
         }
         .padding(16)
     }

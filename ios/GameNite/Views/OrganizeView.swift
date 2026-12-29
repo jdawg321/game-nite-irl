@@ -119,8 +119,11 @@ struct OrganizerGameRow: View {
         HStack(spacing: 12) {
             VStack(alignment: .leading, spacing: 4) {
                 Text(game.title).font(.gn(.headline)).foregroundStyle(Theme.ink)
-                Text("\(game.mode.name) · \(game.joinCode) · \(game.whenText)")
-                    .font(.gn(.footnote).monospacedDigit()).foregroundStyle(Theme.muted)
+                Group {
+                    Text("\(game.mode.name) · \(game.joinCode)")
+                    Text(game.whenText)
+                }
+                .font(.gn(.footnote).monospacedDigit()).foregroundStyle(Theme.muted)
             }
             Spacer()
             Pill(text: game.status.label, tint: game.status.tint)
@@ -745,9 +748,15 @@ struct OrganizerGameView: View {
                     let step = GameSetup.nextStep(game: game, zones: store.zones, joined: store.joined.count,
                                                   roles: store.joined.map { store.roles[$0.userId] ?? .pending })
                     // Until it's ready to start, the button takes you to what's missing.
-                    Button(step?.button ?? "Start game") { take(step) }
-                        .buttonStyle(.cta)
-                        .disabled(store.busy || step.isWaiting)
+                    if step.isWaiting {
+                        Button(step?.button ?? "") {}
+                            .buttonStyle(SecondaryButtonStyle(tint: Theme.muted))
+                            .disabled(true)
+                    } else {
+                        Button(step?.button ?? "Start game") { take(step) }
+                            .buttonStyle(.cta)
+                            .disabled(store.busy)
+                    }
                 case .lobby:
                     Button(store.joined.count >= game.config.minPlayers
                            ? "Start game"

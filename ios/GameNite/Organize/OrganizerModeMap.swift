@@ -153,6 +153,7 @@ struct OrganizerModeMap: View {
                 .stroke(tint, lineWidth: z.isHot ? 5 : 3)
             Annotation("", coordinate: z.coordinate) {
                 ZoneMapLabel(name: z.name, detail: (z.isHot ? "HOT · " : "") + (z.owner.map(OrganizerHotZone.teamName) ?? "Open"), tint: tint)
+                    .offset(y: ZoneMapLabel.belowRing)
             }
         }
         people(h.people ?? [])
@@ -263,6 +264,9 @@ struct OrganizerDot: View {
 
 /// Zone name and owner in the middle of a zone, readable on any map.
 struct ZoneMapLabel: View {
+    /// Zones are small on the map, so the name goes under the ring instead of covering it.
+    static let belowRing: CGFloat = 28
+
     let name: String
     var detail: String?
     var tint: Color = .white
