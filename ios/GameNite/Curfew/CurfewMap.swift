@@ -38,9 +38,11 @@ struct CurfewMap: View, Equatable {
         Map(position: $camera, interactionModes: [.pan, .zoom, .rotate], scope: scope) {
             // Everything outside the light goes dark.
             MapPolygon(Self.dark(around: shown)).foregroundStyle(Color(hex: 0x0B0D10, opacity: 0.62))
+                .mapOverlayLevel(level: .aboveRoads)
             MapCircle(center: shown.coordinate, radius: shown.radiusM)
                 .foregroundStyle(Theme.neon.opacity(0.06))
                 .stroke(Theme.neon, lineWidth: 3)
+                .mapOverlayLevel(level: .aboveLabels)
             if let last {
                 MapCircle(center: last.coordinate, radius: last.radiusM)
                     .foregroundStyle(.clear)
@@ -74,8 +76,9 @@ struct CurfewMap: View, Equatable {
         }
         .mapStyle(.standard(elevation: .flat, emphasis: .muted, pointsOfInterest: .excludingAll))
         .mapControlVisibility(.hidden)
-        .overlay { MapTreatmentLayer() }
         .safeAreaPadding(insets)
+        .overlay { MapTreatmentLayer().ignoresSafeArea() }
+        .ignoresSafeArea(edges: .top)
         .overlay(alignment: .topTrailing) { buttons }
         .mapScope(scope)
         .onAppear { frame(animated: false) }
@@ -90,12 +93,18 @@ struct CurfewMap: View, Equatable {
     /// Changes only when the view should be framed again: the light got a good deal smaller,
     /// you went out or came back, or the cards around the map changed size.
     private var framing: [Int] {
-        [Int((log(max(shown.radiusM, 1)) / log(1.25)).rounded()), me?.outside == true ? 1 : 0,
+        [Int((log(max(shown.radiusM, 1)) / log(1.25)).rounded()), outside.count,
          Int(insets.top / 24), Int(insets.bottom / 24)]
     }
 
+    /// Everyone you can see beyond the edge, so they stay in the picture.
+    private var outside: [CLLocationCoordinate2D] {
+        let runners = people.filter { $0.group == "runner" && shown.beyondEdge($0.coordinate) > 0 }.map(\.coordinate)
+        return me.map { $0.outside ? [$0.coordinate] + runners : runners } ?? runners
+    }
+
     private func frame(animated: Bool) {
-        let next = MapCameraPosition.rect(Self.rect(shown, me: me?.outside == true ? me?.coordinate : nil))
+        let next = MapCameraPosition.rect(Self.rect(shown, including: outside))
         if animated && !reduceMotion { withAnimation(.smooth(duration: 0.8)) { camera = next } } else { camera = next }
     }
 
@@ -143,13 +152,15 @@ struct CurfewMap: View, Equatable {
         c.point(Geo.bearing(c.coordinate, me), meters: c.radiusM)
     }
 
-    static func rect(_ c: CurfewLight.Circle, me: CLLocationCoordinate2D?) -> MKMapRect {
+    static func rect(_ c: CurfewLight.Circle, including outside: [CLLocationCoordinate2D]) -> MKMapRect {
         let r = c.radiusM * 1.08
-        var pts = [0.0, 90, 180, 270].map { c.point($0, meters: r) }
-        if let me { pts.append(me) }
+        // Someone who wandered off to another town shouldn't shrink the light to a speck.
+        let pts = [0.0, 90, 180, 270].map { c.point($0, meters: r) }
+            + outside.map { Geo.distance(c.coordinate, $0) > r * 2.5 ? c.point(Geo.bearing(c.coordinate, $0), meters: r * 2.5) : $0 }
         let rects = pts.map { MKMapRect(origin: MKMapPoint($0), size: MKMapSize(width: 1, height: 1)) }
         let all = rects.dropFirst().reduce(rects[0]) { $0.union($1) }
-        return me == nil ? all : all.insetBy(dx: -all.width * 0.06, dy: -all.height * 0.06)
+        // Room for "You · outside" next to the dot.
+        return outside.isEmpty ? all : all.insetBy(dx: -all.width * 0.14, dy: -all.height * 0.06)
     }
 }
 
@@ -177,15 +188,18 @@ struct MapWord: View {
     }
 }
 
-/// A dot with its name hanging below, so the dot itself stays on the exact spot.
+/// A dot with its name hanging below (or above), so the dot itself stays on the exact spot.
 private struct Named<Dot: View>: View {
     let name: String
+    var above = false
     var tint: Color = .white
     @ViewBuilder let dot: Dot
 
     var body: some View {
-        dot.overlay(alignment: .bottom) {
-            MapWord(text: name, tint: tint).alignmentGuide(.bottom) { $0[.top] - 3 }
+        dot.overlay(alignment: above ? .top : .bottom) {
+            MapWord(text: name, tint: tint)
+                .alignmentGuide(.top) { $0.height + 3 }
+                .alignmentGuide(.bottom) { _ in -3 }
         }
     }
 }
@@ -240,7 +254,7 @@ struct CurfewDot: View {
 
 struct LanternMark: View {
     var body: some View {
-        Named(name: "Lantern", tint: Theme.warn) {
+        Named(name: "Lantern", above: true, tint: Theme.warn) {
             Image(systemName: "lightbulb.fill")
                 .font(.system(size: 13, weight: .bold))
                 .foregroundStyle(Theme.ctaInk)

@@ -116,7 +116,7 @@ enum CurfewDemo {
         let runners = all.enumerated().map { i, name in
             let made = i < free
             return CurfewResults.Runner(userId: i == myPlace ? me : UUID(), name: i == myPlace ? "Jordan" : name,
-                                        place: made ? 1 : i + 1, lastedS: made ? (stopped ? 900 : 1200) : max(40, 1100 - Double(i - 2) * 79 * 14 / Double(all.count + 4)),
+                                        place: made ? 1 : i + 1, lastedS: made ? (stopped ? 900 : 1200) : max(40, 1100 - Double(i - free + 1) * 79 * 14 / Double(all.count + 4)),
                                         survived: made, shared: made)
         }
         app.mode.curfewResults = CurfewResults(

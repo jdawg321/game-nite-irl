@@ -299,6 +299,7 @@ enum CurfewWords {
     }
 
     static func runnersLeft(_ n: Int) -> String { n == 1 ? "1 runner left" : "\(n) runners left" }
+    static func runners(_ n: Int) -> String { n == 1 ? "1 runner" : "\(n) runners" }
     static func hunters(_ n: Int) -> String { n == 1 ? "1 hunter" : "\(n) hunters" }
     static func tags(_ n: Int) -> String { n == 1 ? "1 tag" : "\(n) tags" }
 

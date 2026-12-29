@@ -58,7 +58,7 @@ struct CurfewGameView: View {
         let standing = standing(circle, now)
         let playing = store.isPlaying(at: now.date) && now.el < store.common?.durationS ?? 0
         ZStack {
-            map(circle, standing: standing, el: now.el)
+            map(circle, standing: standing, el: now.el).accessibilityHidden(paused)
             VStack(spacing: 10) {
                 top(now).onGeometryChange(for: CGFloat.self) { $0.size.height } action: { topHeight = $0 }
                 Spacer(minLength: 0)
@@ -72,10 +72,14 @@ struct CurfewGameView: View {
             }
             .padding(.horizontal, 14)
             .padding(.bottom, 10)
+            .accessibilityHidden(paused)
 
             if let moment, !paused {
                 MomentCard(moment: moment) { self.moment = nil }
                     .padding(.horizontal, 28)
+                    // Up by the timer, clear of the shield.
+                    .padding(.top, topHeight + 16)
+                    .frame(maxHeight: .infinity, alignment: .top)
                     .transition(reduceMotion ? .opacity : .scale(scale: 0.9).combined(with: .opacity))
                     .task(id: moment) {
                         try? await Task.sleep(for: .seconds(6))
@@ -93,7 +97,7 @@ struct CurfewGameView: View {
         }
         .modifier(CurfewHaptics(role: role, playing: playing, outside: standing.outside, exposed: standing.exposed,
                                 hintAt: state?.hint?.atS, lantern: state?.lantern?.n,
-                                unseen: (state?.me?.unseenUntilS ?? 0) > now.el))
+                                unseen: isUnseen(now.el)))
     }
 
     /// The timer, and anything that needs saying above the map.
@@ -121,6 +125,8 @@ struct CurfewGameView: View {
         myFix(now)?.coordinate ?? state?.people.first { $0.group == "me" }?.coordinate
     }
 
+    private func isUnseen(_ el: Double) -> Bool { state?.me?.unseenUntilS.map { $0 > el } ?? false }
+
     private func standing(_ circle: CurfewLight.Circle?, _ now: Moment.Now) -> CurfewStanding {
         guard role == .runner, now.el >= 0, let circle, let me = state?.me else { return .inside }
         var s = CurfewStanding(me: me, circle: circle, fix: myFix(now.date), sinceUpdate: now.sinceUpdate, now: now.date)
@@ -135,7 +141,7 @@ struct CurfewGameView: View {
             let light = state?.light
             let me = paused ? nil : myCoordinate(.now).map {
                 CurfewMap.Me(lat: $0.latitude, lng: $0.longitude, hunter: role == .hunter, outside: standing.outside,
-                             unseen: (state?.me?.unseenUntilS ?? 0) > el)
+                             unseen: isUnseen(el))
             }
             CurfewMap(area: area, light: circle,
                       last: light.flatMap { $0.stage(at: el) == .still || $0.end == $0.start ? nil : $0.end },
@@ -144,7 +150,6 @@ struct CurfewGameView: View {
                       people: state?.people ?? [], me: me,
                       insets: EdgeInsets(top: topHeight + 6, leading: 8, bottom: bottomHeight + 20, trailing: 8))
                 .equatable()
-                .ignoresSafeArea(edges: .top)
         } else {
             Theme.bg.ignoresSafeArea()
         }
@@ -287,7 +292,7 @@ private struct CurfewPanelBody: View {
             }
             if let c = state.counts {
                 pair {
-                    Text(CurfewWords.runnersLeft(c.runners))
+                    Text(playing ? CurfewWords.runnersLeft(c.runners) : CurfewWords.runners(c.runners))
                 } trailing: {
                     Text(role == .hunter && playing ? "You tagged \(state.me?.tags ?? 0)" : CurfewWords.hunters(c.hunters))
                 }
