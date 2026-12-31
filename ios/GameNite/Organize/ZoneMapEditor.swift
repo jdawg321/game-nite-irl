@@ -11,8 +11,13 @@ struct ZoneMapEditor: View {
     @State private var pins: [ZonePin]
     @State private var selected: UUID?
     @State private var camera: MapCameraPosition
-    /// Where a spot was when the finger went down on it.
-    @State private var dragFrom: CLLocationCoordinate2D?
+    /// Goes up as the map moves, so the handles on top of it follow.
+    @State private var cameraMoves = 0
+    /// Where the drag in progress began. A drag the system cuts short never reports its end, so each
+    /// one is told apart by where the finger went down.
+    @State private var drag: (finger: CGPoint, from: CLLocationCoordinate2D)?
+    /// The finger has gone far enough to be a drag, not a tap.
+    @State private var moving = false
     @State private var locating = false
     @State private var note: (text: String, good: Bool)?
     @State private var confirmDiscard = false
@@ -105,15 +110,25 @@ struct ZoneMapEditor: View {
                             .stroke(tint, style: StrokeStyle(lineWidth: 2, dash: [6, 5]))
                     }
                 }
-                ForEach(pins) { pin in
-                    Annotation("", coordinate: pin.coordinate) { handle(pin, proxy: proxy) }
-                }
                 UserAnnotation()
             }
             .mapStyle(.standard(elevation: .flat, emphasis: .muted, pointsOfInterest: .excludingAll))
             .mapControlVisibility(.hidden)
-            .coordinateSpace(name: "zonemap")
             .onTapGesture { select(nil) }
+            .onMapCameraChange(frequency: .continuous) { _ in cameraMoves += 1 }
+            // On top of the map, not in it: the map takes over touches on its own annotations, which
+            // cut drags short and ignored a press before the drag.
+            .overlay {
+                let _ = cameraMoves
+                GeometryReader { geo in
+                    let origin = geo.frame(in: .global).origin
+                    ForEach(pins) { pin in
+                        if let point = proxy.convert(pin.coordinate, to: .global) {
+                            handle(pin, proxy: proxy).position(x: point.x - origin.x, y: point.y - origin.y)
+                        }
+                    }
+                }
+            }
         }
     }
 
@@ -128,18 +143,21 @@ struct ZoneMapEditor: View {
             .offset(y: ZoneMapLabel.belowRing)
             .frame(minWidth: 60, minHeight: 60)
             .contentShape(Rectangle())
-            .onTapGesture { select(pin.id) }
+            // One gesture for both: with a separate tap, a short drag counted as a tap and moved nothing.
             .gesture(
-                DragGesture(minimumDistance: 3, coordinateSpace: .named("zonemap"))
+                DragGesture(minimumDistance: 0, coordinateSpace: .global)
                     .onChanged { value in
-                        if dragFrom == nil { dragFrom = pin.coordinate; select(pin.id) }
+                        if drag?.finger != value.startLocation { moving = false; drag = (value.startLocation, pin.coordinate); select(pin.id) }
+                        // A tap that wobbles a little isn't a move.
+                        guard moving || hypot(value.translation.width, value.translation.height) >= 3 else { return }
+                        moving = true
                         // Moves by how far the finger went, so the spot doesn't jump under it.
-                        guard let from = dragFrom, let start = proxy.convert(from, to: .named("zonemap")),
+                        guard let from = drag?.from, let start = proxy.convert(from, to: .global),
                               let spot = proxy.convert(CGPoint(x: start.x + value.translation.width, y: start.y + value.translation.height),
-                                                       from: .named("zonemap")) else { return }
+                                                       from: .global) else { return }
                         move(pin.id, to: spot)
                     }
-                    .onEnded { _ in dragFrom = nil }
+                    .onEnded { _ in drag = nil; moving = false }
             )
             .accessibilityElement(children: .ignore)
             .accessibilityLabel("\(pin.trimmedName), spot, \(Dist.text(Geo.distance(layout.center, pin.coordinate))) \(ZoneLayout.direction(from: layout.center, to: pin.coordinate)) of the start")

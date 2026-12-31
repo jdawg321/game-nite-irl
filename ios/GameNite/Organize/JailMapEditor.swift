@@ -93,7 +93,10 @@ struct JailMapEditor: View {
     @State private var spot: CLLocationCoordinate2D
     @State private var moved: Bool
     @State private var camera: MapCameraPosition
-    @State private var dragFrom: CLLocationCoordinate2D?
+    /// Goes up as the map moves, so the handle on top of it follows.
+    @State private var cameraMoves = 0
+    /// Where the drag in progress began, told apart by where the finger went down (see ZoneMapEditor).
+    @State private var drag: (finger: CGPoint, from: CLLocationCoordinate2D)?
     @State private var locating = false
     @State private var note: (text: String, good: Bool)?
     @State private var confirmDiscard = false
@@ -174,14 +177,23 @@ struct JailMapEditor: View {
                 MapCircle(center: spot, radius: JailLayout.radiusM)
                     .foregroundStyle(tint.opacity(0.35))
                     .stroke(tint, lineWidth: 3)
-                Annotation("", coordinate: spot) { handle(proxy) }
                 UserAnnotation()
             }
             .mapStyle(.standard(elevation: .flat, emphasis: .muted, pointsOfInterest: .excludingAll))
             .mapControlVisibility(.hidden)
-            .coordinateSpace(name: "jailmap")
-            .onTapGesture(coordinateSpace: .named("jailmap")) { point in
-                if let c = proxy.convert(point, from: .named("jailmap")) { withAnimation(.snappy) { move(to: c) } }
+            .onTapGesture(coordinateSpace: .global) { point in
+                if let c = proxy.convert(point, from: .global) { withAnimation(.snappy) { move(to: c) } }
+            }
+            .onMapCameraChange(frequency: .continuous) { _ in cameraMoves += 1 }
+            // On top of the map, not in it, so the map can't take over the drag (see ZoneMapEditor).
+            .overlay {
+                let _ = cameraMoves
+                GeometryReader { geo in
+                    let origin = geo.frame(in: .global).origin
+                    if let point = proxy.convert(spot, to: .global) {
+                        handle(proxy).position(x: point.x - origin.x, y: point.y - origin.y)
+                    }
+                }
             }
         }
     }
@@ -192,16 +204,16 @@ struct JailMapEditor: View {
             .frame(minWidth: 64, minHeight: 64)
             .contentShape(Rectangle())
             .gesture(
-                DragGesture(minimumDistance: 3, coordinateSpace: .named("jailmap"))
+                DragGesture(minimumDistance: 3, coordinateSpace: .global)
                     .onChanged { value in
-                        if dragFrom == nil { dragFrom = spot }
+                        if drag?.finger != value.startLocation { drag = (value.startLocation, spot) }
                         // Moves by how far the finger went, so the jail doesn't jump under it.
-                        guard let from = dragFrom, let start = proxy.convert(from, to: .named("jailmap")),
+                        guard let from = drag?.from, let start = proxy.convert(from, to: .global),
                               let place = proxy.convert(CGPoint(x: start.x + value.translation.width, y: start.y + value.translation.height),
-                                                        from: .named("jailmap")) else { return }
+                                                        from: .global) else { return }
                         move(to: place)
                     }
-                    .onEnded { _ in dragFrom = nil }
+                    .onEnded { _ in drag = nil }
             )
             .accessibilityElement(children: .ignore)
             .accessibilityLabel("Jail, \(layout.placeText(spot))")

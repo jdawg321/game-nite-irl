@@ -32,8 +32,10 @@ begin
    where id = gid;
   delete from public.mode_ticks where game_id = gid;
 end $$;
+-- Everything here shares one created_at, and rows aren't always stored in the order they were added.
+alter table public.push_outbox add column added bigserial;
 create function pg_temp.last(kind_ text) returns public.push_outbox language sql as $$
-  select * from public.push_outbox where kind = kind_ order by ctid desc limit 1 $$;
+  select * from public.push_outbox where kind = kind_ order by added desc limit 1 $$;
 
 insert into auth.users(id, instance_id, aud, role, email)
 select pg_temp.u(i), '00000000-0000-0000-0000-000000000000', 'authenticated', 'authenticated', 't' || i || '@test.local'
