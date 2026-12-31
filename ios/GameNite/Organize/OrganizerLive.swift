@@ -34,6 +34,8 @@ struct OrganizerPerson: Codable, Identifiable, Equatable {
     var group: String
     var stale: Bool?
     var outside: Bool?
+    /// Off for people whose name would cover something on the map. Not from the server.
+    var showsName = true
 
     var id: UUID { userId }
     var coordinate: CLLocationCoordinate2D { .init(latitude: lat, longitude: lng) }

@@ -51,6 +51,8 @@ struct RuleStepper: View {
     let range: ClosedRange<Int>
     var step = 1
     var titleFont = Font.gn(.body, .semibold)
+    /// What the number measures, under the title.
+    var detail: String?
     /// How the value reads, like "4 min".
     var text: (Int) -> String = { "\($0)" }
     /// How VoiceOver says it, when that's different.
@@ -62,8 +64,11 @@ struct RuleStepper: View {
         let row = typeSize.isAccessibilitySize
             ? AnyLayout(VStackLayout(alignment: .leading, spacing: 10)) : AnyLayout(HStackLayout(spacing: 10))
         row {
-            Text(title).font(titleFont).fixedSize(horizontal: false, vertical: true)
-                .frame(maxWidth: .infinity, alignment: .leading)
+            VStack(alignment: .leading, spacing: 1) {
+                Text(title).font(titleFont).fixedSize(horizontal: false, vertical: true)
+                if let detail { Text(detail).font(.gn(.footnote)).foregroundStyle(Theme.ink.opacity(0.75)) }
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
             HStack(spacing: 12) {
                 button("minus", up: false)
                 Text(text(value)).font(.display(17, .bold).monospacedDigit()).lineLimit(1).fixedSize()

@@ -39,7 +39,7 @@ struct ModeRulesEditor: View {
             RuleSwitch(title: "Shrinking light", detail: "The play area closes in, so the game keeps moving.",
                        isOn: $config.lightShrinks)
             if config.lightShrinks {
-                RuleStepper(title: "Last circle", value: $config.lightEndPct, range: 20...90, text: lastCircle,
+                RuleStepper(title: "Last circle", value: $config.lightEndPct, range: 20...90, detail: "From its center", text: lastCircle,
                             spoken: { "\(lastCircle($0)) from its center" })
             }
             RuleLine()
@@ -112,7 +112,7 @@ struct ModeRulesEditor: View {
                         spoken: { "\($0) seconds" })
             RuleNote("One team has to be the only one inside for this long. If both teams are there, they tap for it.")
             RuleLine()
-            RuleStepper(title: "Zone size", value: $config.zoneRadiusM, range: 10...50, step: 5,
+            RuleStepper(title: "Zone size", value: $config.zoneRadiusM, range: 10...50, step: 5, detail: "Across",
                         text: { Dist.text($0 * 2) }, spoken: { "\(Dist.text($0 * 2)) across" })
         }
         gameCard(headStart: "Both teams get this long to spread out before zones count.")

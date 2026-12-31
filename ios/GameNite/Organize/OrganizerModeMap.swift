@@ -67,8 +67,9 @@ struct OrganizerModeMap: View {
 
     @ViewBuilder
     private func counts(_ c: OrganizerCurfew.Counts, jail: Bool, spread: Bool) -> some View {
-        Label("\(c.runners) \(c.runners == 1 ? "runner" : "runners") \(jail ? "free" : "left")", systemImage: "figure.run")
+        Label(jail ? "\(c.runners) free" : "\(c.runners) \(c.runners == 1 ? "runner" : "runners") left", systemImage: "figure.run")
             .foregroundStyle(Theme.cta).fixedSize()
+            .accessibilityLabel("\(c.runners) \(c.runners == 1 ? "runner" : "runners") \(jail ? "free" : "left")")
         if spread { Spacer(minLength: 0) }
         if jail {
             Label("\(c.jailed ?? 0) in jail", systemImage: "lock.fill").foregroundStyle(Theme.warn).fixedSize()
@@ -154,7 +155,12 @@ struct OrganizerModeMap: View {
                     .accessibilityLabel("Lantern")
             }
         }
-        people(c.everyone)
+        // The jail has its own label and the names are listed below the map.
+        people(c.everyone.map { p in
+            var p = p
+            if p.group == "jailed", let jail = c.jail, Geo.distance(p.coordinate, jail.coordinate) <= 20 { p.showsName = false }
+            return p
+        })
     }
 
     @MapContentBuilder
@@ -190,7 +196,7 @@ struct OrganizerModeMap: View {
 
     private func people(_ list: [OrganizerPerson]) -> some MapContent {
         ForEach(list) { p in
-            Annotation(p.name ?? "", coordinate: p.coordinate) { OrganizerDot(person: p) }
+            Annotation(p.showsName ? p.name ?? "" : "", coordinate: p.coordinate) { OrganizerDot(person: p) }
         }
     }
 
@@ -208,7 +214,7 @@ struct OrganizerModeMap: View {
     private func curfew(_ c: OrganizerCurfew, elapsed t: Double) -> some View {
         OrganizerLegend(items: [("figure.run", Theme.cta, "Runner"), ("binoculars.fill", Theme.neon, "Hunter")]
                         + (c.hasJail ? [("lock.fill", Theme.warn, "In jail")] : [])
-                        + [("exclamationmark", Theme.outside, "Outside the light"), ("clock", Theme.muted, "Old spot")])
+                        + [("exclamationmark", Theme.outside, "Outside the light"), ("clock", Theme.muted, "Old location")])
         if !c.outside.isEmpty {
             Banner(icon: "exclamationmark.triangle.fill",
                    text: "Outside the light: " + c.outside.map { $0.name ?? "Player" }.joined(separator: ", "), tint: Theme.outside)
@@ -262,7 +268,7 @@ struct OrganizerModeMap: View {
 
     @ViewBuilder
     private func hotZone(_ h: OrganizerHotZone, elapsed t: Double, duration: Double) -> some View {
-        OrganizerLegend(items: [("b.circle.fill", Theme.neon, "Blue"), ("g.circle.fill", Theme.warn, "Gold"), ("clock", Theme.muted, "Old spot")])
+        OrganizerLegend(items: [("b.circle.fill", Theme.neon, "Blue"), ("g.circle.fill", Theme.warn, "Gold"), ("clock", Theme.muted, "Old location")])
         VStack(alignment: .leading, spacing: 8) {
             line(h.openVote(at: t) == nil ? "clock" : "hand.raised.fill", h.moment(at: t))
             if let vote = h.openVote(at: t) {

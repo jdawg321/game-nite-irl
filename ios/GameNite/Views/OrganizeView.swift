@@ -246,6 +246,8 @@ struct OrganizerGameView: View {
             if placeSpots == gameId {
                 placeSpots = nil
                 section = .rules
+                // The New game sheet has to be gone before the map can open.
+                try? await Task.sleep(for: .seconds(0.7))
                 editingZones = game?.startLat != nil
             }
             #if DEBUG
@@ -664,9 +666,11 @@ struct OrganizerGameView: View {
             if game.mode.usesModeState {
                 if game.mode == .hotZone {
                     ZonesCard(game: game, zones: store.zones, locked: locked) { editingZones = true }
+                        .id("spotsCard")
                 }
                 if game.mode == .curfew, draft.hasJail || (locked && game.config.hasJail) {
                     JailCard(game: game, jail: store.jail, locked: locked) { movingJail = true }
+                        .id("jailCard")
                 }
                 ModeRulesEditor(config: $draft, radiusM: radius).disabled(locked)
             } else {
@@ -979,12 +983,20 @@ struct NewGameView: View {
     /// Creates the game and opens the map for its spots.
     private var placeSpotsButton: some View {
         Section {
-            Button(app.organizer.busy ? "Creating…" : "Next: place the spots") { Task { await create(placeSpots: true) } }
-                .buttonStyle(.cta)
-                .disabled(!valid || startPin == nil || app.organizer.busy)
-                .id("placeSpots")
-        } footer: {
-            if startPin == nil { Text("Set the start point first. The spots go around it.") }
+            VStack(alignment: .leading, spacing: 10) {
+                if startPin == nil {
+                    Button("Next: place the spots") {}
+                        .buttonStyle(SecondaryButtonStyle(tint: Theme.muted))
+                        .disabled(true)
+                    RuleNote("Set the start point above first. The spots go around it.")
+                        .padding(.horizontal, 16)
+                } else {
+                    Button(app.organizer.busy ? "Creating…" : "Next: place the spots") { Task { await create(placeSpots: true) } }
+                        .buttonStyle(.cta)
+                        .disabled(!valid || app.organizer.busy)
+                }
+            }
+            .id("placeSpots")
         }
         .listRowInsets(EdgeInsets())
         .listRowBackground(Color.clear)
