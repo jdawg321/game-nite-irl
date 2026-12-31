@@ -20,7 +20,7 @@ struct NotificationsView: View {
         Row(id: "reminder", title: "Start reminder", detail: "30 minutes before a scheduled game"),
         Row(id: "released", title: "Seekers released", detail: "When the hunt starts, or the zones open"),
         Row(id: "ping", title: "Direction pings", detail: "When a ping fires and your phone is locked"),
-        Row(id: "moment", title: "Game moments", detail: "Things that happen during Curfew and Hot Zone, like leaving the light or a team vote"),
+        Row(id: "moment", title: "Game moments", detail: "Things that happen during Curfew and Hot Zone, like getting out of jail, a new zone or a team vote"),
         Row(id: "five_min", title: "5 minutes left", detail: "Last call before time runs out"),
         Row(id: "game_over", title: "Game over", detail: "When the game ends, with the reveal"),
         Row(id: "find_confirm", title: "Find to confirm", detail: "Always on. A seeker is waiting on you.", locked: true),

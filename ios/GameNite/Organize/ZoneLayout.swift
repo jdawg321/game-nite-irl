@@ -1,7 +1,7 @@
 import CoreLocation
 import Foundation
 
-/// A Hot Zone zone while it's being placed.
+/// A spot on the map where a Hot Zone zone can open.
 struct ZonePin: Identifiable, Equatable {
     var id = UUID()
     var name: String
@@ -16,7 +16,7 @@ struct ZonePin: Identifiable, Equatable {
     var trimmedName: String { name.trimmingCharacters(in: .whitespacesAndNewlines) }
 }
 
-/// Where zones may go. The server checks the same rules again when zones are saved and
+/// Where spots may go. The server checks the same rules again when they're saved and
 /// when the game starts.
 struct ZoneLayout: Equatable {
     var centerLat: Double
@@ -24,11 +24,11 @@ struct ZoneLayout: Equatable {
     var areaM: Double
     var zoneM: Double
 
-    static let countRange = 3...7
+    static let countRange = 5...10
     static let maxName = 16
-    /// Zone centers stay at least this many radii apart.
+    /// Their centers stay at least this many radii apart.
     static let spacing = 2.5
-    /// Keeps rounding from pushing a zone at the edge over it.
+    /// Keeps rounding from pushing a spot at the edge over it.
     private static let margin = 0.5
 
     init(center: CLLocationCoordinate2D, areaM: Double, zoneM: Double) {
@@ -47,7 +47,7 @@ struct ZoneLayout: Equatable {
 
     var center: CLLocationCoordinate2D { .init(latitude: centerLat, longitude: centerLng) }
     var minGapM: Double { zoneM * Self.spacing }
-    /// How far from the start point a zone's middle can be.
+    /// How far from the start point a spot's middle can be.
     var reachM: Double { max(0, areaM - zoneM - Self.margin) }
 
     /// The point `meters` from the center toward a compass bearing.
@@ -64,23 +64,46 @@ struct ZoneLayout: Equatable {
 
     // MARK: Placing
 
-    /// An even ring around the start point, so no zone is closer to the start than another.
+    /// An even ring around the start point, so no spot is closer to the start than another.
+    /// When the area is too small for that many in one ring, the rest go in a ring inside it.
     func spread(_ count: Int) -> [CLLocationCoordinate2D] {
         guard count > 0 else { return [] }
-        var ring = areaM * 0.62
-        if count > 1 {
-            // Small areas: move the ring out until neighbors are far enough apart.
-            ring = max(ring, (minGapM + 1) / (2 * sin(.pi / Double(count))))
+        let needed = ringFor(count)
+        if needed <= reachM { return ring(count, meters: max(needed, min(areaM * 0.62, reachM))) }
+        let inner = reachM - minGapM - 1
+        for outside in stride(from: count - 1, to: 1, by: -1) where ringFor(outside) <= reachM {
+            let inside = count - outside
+            if inside == 1 { return ring(outside, meters: reachM) + [center] }
+            guard ringFor(inside) <= inner else { break }
+            return ring(outside, meters: reachM) + ring(inside, meters: inner)
         }
-        ring = min(ring, reachM)
-        return (0..<count).map { point(meters: ring, bearing: Double($0) * 360 / Double(count)) }
+        // Doesn't fit at all. The map says so, and the organizer can take some away.
+        return ring(count, meters: reachM)
+    }
+
+    /// The smallest ring that keeps this many spots far enough apart.
+    private func ringFor(_ count: Int) -> Double {
+        count > 1 ? (minGapM + 1) / (2 * sin(.pi / Double(count))) : 0
+    }
+
+    private func ring(_ count: Int, meters: Double) -> [CLLocationCoordinate2D] {
+        (0..<count).map { point(meters: meters, bearing: Double($0) * 360 / Double(count)) }
+    }
+
+    /// What the map opens with: a fresh spread, or the saved spots. Games made before there
+    /// were at least 5 get the missing ones added.
+    func opening(saved: [ZonePin], count: Int) -> [ZonePin] {
+        guard !saved.isEmpty else { return spreadPins(min(max(count, Self.countRange.lowerBound), Self.countRange.upperBound)) }
+        var pins = saved
+        while pins.count < Self.countRange.lowerBound { pins = adding(to: pins) }
+        return pins
     }
 
     func spreadPins(_ count: Int) -> [ZonePin] {
-        spread(count).enumerated().map { ZonePin(name: "Zone \($0.offset + 1)", lat: $0.element.latitude, lng: $0.element.longitude) }
+        spread(count).enumerated().map { ZonePin(name: "Spot \($0.offset + 1)", lat: $0.element.latitude, lng: $0.element.longitude) }
     }
 
-    /// Same zones and names, back in an even ring.
+    /// Same spots and names, back in an even ring.
     func spreadAgain(_ pins: [ZonePin]) -> [ZonePin] {
         zip(pins, spread(pins.count)).map { pin, spot in
             var pin = pin
@@ -89,7 +112,7 @@ struct ZoneLayout: Equatable {
         }
     }
 
-    /// A new zone in the emptiest part of the area.
+    /// A new spot in the emptiest part of the area.
     func adding(to pins: [ZonePin]) -> [ZonePin] {
         var best = center, bestGap = -1.0
         for step in 1...6 {
@@ -102,11 +125,11 @@ struct ZoneLayout: Equatable {
             }
         }
         let taken = Set(pins.map { $0.trimmedName.lowercased() })
-        let n = (1...20).first { !taken.contains("zone \($0)") } ?? pins.count + 1
-        return pins + [ZonePin(name: "Zone \(n)", lat: best.latitude, lng: best.longitude)]
+        let n = (1...20).first { !taken.contains("spot \($0)") } ?? pins.count + 1
+        return pins + [ZonePin(name: "Spot \(n)", lat: best.latitude, lng: best.longitude)]
     }
 
-    /// Pulls a spot back to where the whole zone is inside the game area.
+    /// Pulls a place back to where the whole spot is inside the game area.
     func clamped(_ spot: CLLocationCoordinate2D) -> CLLocationCoordinate2D {
         guard Geo.distance(center, spot) > reachM else { return spot }
         return point(meters: reachM, bearing: Geo.bearing(center, spot))
@@ -116,6 +139,12 @@ struct ZoneLayout: Equatable {
         Geo.distance(center, spot) + zoneM <= areaM
     }
 
+    /// "northeast", for where something is from the start.
+    static func direction(from: CLLocationCoordinate2D, to: CLLocationCoordinate2D) -> String {
+        let names = ["north", "northeast", "east", "southeast", "south", "southwest", "west", "northwest"]
+        return names[Int((Geo.bearing(from, to) / 45).rounded()) % 8]
+    }
+
     // MARK: Checking
 
     struct Problem: Equatable {
@@ -123,13 +152,13 @@ struct ZoneLayout: Equatable {
         let zones: Set<UUID>
     }
 
-    /// The first thing that keeps these zones from being saved.
+    /// The first thing that keeps these spots from being saved.
     func problem(_ pins: [ZonePin]) -> Problem? {
         if !Self.countRange.contains(pins.count) {
-            return Problem(text: "A game needs 3 to 7 zones.", zones: [])
+            return Problem(text: "A game needs 5 to 10 spots.", zones: [])
         }
         for p in pins {
-            if p.trimmedName.isEmpty { return Problem(text: "Give every zone a name.", zones: [p.id]) }
+            if p.trimmedName.isEmpty { return Problem(text: "Give every spot a name.", zones: [p.id]) }
             if p.trimmedName.count > Self.maxName {
                 return Problem(text: "\(p.trimmedName) is too long. Use up to \(Self.maxName) letters.", zones: [p.id])
             }
@@ -140,7 +169,7 @@ struct ZoneLayout: Equatable {
         for (i, a) in pins.enumerated() {
             for b in pins[(i + 1)...] {
                 if a.trimmedName.lowercased() == b.trimmedName.lowercased() {
-                    return Problem(text: "Two zones are called \(a.trimmedName).", zones: [a.id, b.id])
+                    return Problem(text: "Two spots are called \(a.trimmedName).", zones: [a.id, b.id])
                 }
                 if Geo.distance(a.coordinate, b.coordinate) < minGapM {
                     return Problem(text: "\(a.trimmedName) and \(b.trimmedName) are too close. Keep their centers \(Dist.text(minGapM)) apart.",

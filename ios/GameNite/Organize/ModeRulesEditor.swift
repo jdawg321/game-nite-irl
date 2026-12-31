@@ -1,13 +1,12 @@
 import SwiftUI
 
-/// Rules for one of the new games. Same building blocks as the Sardines editor, so it works
-/// inside a Form and on the Rules tab.
+/// Rules for Curfew and Hot Zone, as cards. Works inside a Form and on the Rules tab.
 struct ModeRulesEditor: View {
     @Binding var config: GameConfig
     /// Size of the game area, to show the last circle in feet.
     let radiusM: Int
-    /// Before the game exists you pick a number of zones. After that they're counted on the map.
-    var picksZoneCount = false
+    /// Before the game exists you pick a number of spots. After that they're counted on the map.
+    var isNew = false
 
     var body: some View {
         Group {
@@ -16,74 +15,127 @@ struct ModeRulesEditor: View {
             case .hotZone: hotZone
             case .sardines, .unknown: EmptyView()
             }
-            Section {
-                Stepper("Capacity: \(config.capacity)", value: $config.capacity, in: max(4, config.minPlayers)...50)
-                Stepper("Minimum players: \(config.minPlayers)", value: $config.minPlayers, in: 2...config.capacity)
-            } header: {
-                SectionLabel(text: "Players")
-            }
         }
         .tint(Theme.neon)
+        .animation(.snappy, value: config)
     }
+
+    // MARK: Curfew
 
     @ViewBuilder
     private var curfew: some View {
-        Section {
-            Stepper("Hunters at the start: \(config.hunters)", value: $config.hunters, in: 1...8)
+        RuleCard(title: "When a runner is tagged") {
+            RuleChoice(label: "When a runner is tagged", selection: $config.onTag,
+                       options: [("join", "Joins the hunters"), ("jail", "Goes to jail")])
+            RuleNote(config.hasJail
+                     ? "They wait in jail until a free runner reaches it. Each rescue frees one person."
+                     : "They hunt with everyone else until nobody is left.")
+            if config.hasJail, isNew {
+                RuleNote("The jail is at the start point. You can move it after you create the game.")
+            }
+        }
+        RuleCard(title: "Extras") {
+            RuleLine()
+            RuleSwitch(title: "Shrinking light", detail: "The play area closes in, so the game keeps moving.",
+                       isOn: $config.lightShrinks)
+            if config.lightShrinks {
+                RuleStepper(title: "Last circle", value: $config.lightEndPct, range: 20...90, text: lastCircle,
+                            spoken: { "\(lastCircle($0)) from its center" })
+            }
+            RuleLine()
+            RuleSwitch(title: "Hints", detail: config.lanterns
+                       ? "Stays on while lanterns are on."
+                       : "Hunters get a rough circle around one runner every few minutes.", isOn: $config.hints)
+                .disabled(config.lanterns)
+            if config.hints {
+                RuleStepper(title: "One every", value: $config.hintEveryMin, range: 1...10, text: Self.minutes, spoken: Self.spokenMinutes)
+            }
+            RuleLine()
+            RuleSwitch(title: "Lanterns", detail: "Runners who reach one stay out of the hints for a while. Turns hints on too.",
+                       isOn: $config.lanterns)
+            if config.lanterns {
+                RuleStepper(title: "Runners per lantern", value: $config.lanternSpots, range: 1...10)
+            }
+        }
+        RuleCard(title: "Hunters") {
+            RuleStepper(title: "At the start", value: $config.hunters, range: 1...8,
+                        spoken: { $0 == 1 ? "1 hunter" : "\($0) hunters" })
+            RuleNote(Self.hunterAdvice(jail: config.hasJail))
+            RuleLine()
             LabeledPicker("Chosen by", selection: $config.method) {
                 Text("Random").tag("random")
                 Text("Organizer picks").tag("manual")
                 Text("Volunteers").tag("volunteer")
             }
-            Toggle("Head start", isOn: $config.headStart)
-            if config.headStart {
-                Stepper("Head start: \(config.headStartMin) min", value: $config.headStartMin, in: 1...15)
-            }
-            note("Runners who get tagged become hunters.")
-        } header: {
-            SectionLabel(text: "Hunters")
+            .font(.gn(.body, .semibold))
+            .frame(minHeight: 48)
         }
-        Section {
-            Stepper("Game length: \(config.durationMin) min", value: $config.durationMin, in: 5...120, step: 5)
-            Stepper("Last circle: \(GameSetup.feet(GameSetup.lightEndM(radiusM: radiusM, pct: config.lightEndPct))) from its center",
-                    value: $config.lightEndPct, in: 20...90)
-            note("The light starts as the whole game area, then shrinks to this size.")
-            Stepper("Hint every \(config.hintEveryMin) min", value: $config.hintEveryMin, in: 1...10)
-            note("Hunters see a circle around one runner for a minute. It never says who.")
-            Stepper("Lantern spots: \(config.lanternSpots)", value: $config.lanternSpots, in: 1...10)
-            note("Three lanterns light up during the game. Runners who reach one stay out of the hints for a while, until its spots run out.")
-        } header: {
-            SectionLabel(text: "Light, hints & lanterns")
-        }
+        gameCard(headStart: "Runners get this long to spread out before the hunters go.")
     }
+
+    static func hunterAdvice(jail: Bool) -> String {
+        jail ? "About 1 for every 4 players, because runners get back out."
+             : "About 1 for every 6 players."
+    }
+
+    private func lastCircle(_ pct: Int) -> String {
+        GameSetup.feet(GameSetup.lightEndM(radiusM: radiusM, pct: pct))
+    }
+
+    // MARK: Hot Zone
 
     @ViewBuilder
     private var hotZone: some View {
-        Section {
-            Stepper("Game length: \(config.durationMin) min", value: $config.durationMin, in: 5...120, step: 5)
-            Toggle("Head start", isOn: $config.headStart)
-            if config.headStart {
-                Stepper("Head start: \(config.headStartMin) min", value: $config.headStartMin, in: 1...15)
-                note("Time for both teams to spread out before zones count.")
+        RuleCard(title: "Zones") {
+            HStack(spacing: 16) {
+                Text("Live at once").font(.gn(.body, .semibold)).accessibilityHidden(true)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                RuleChoice(label: "Zones live at once", selection: $config.zonesLive, options: [(2, "2"), (3, "3")])
+                    .frame(maxWidth: 150)
             }
-        } header: {
-            SectionLabel(text: "Timing")
+            RuleLine()
+            RuleStepper(title: "Each stays open", value: $config.zoneOpenMin, range: 2...10, text: Self.minutes, spoken: Self.spokenMinutes)
+            if !GameSetup.zonesMove(config) {
+                Label("The game ends before a zone can move. Make it longer, or keep zones open for less time.",
+                      systemImage: "exclamationmark.triangle.fill")
+                    .font(.gn(.footnote, .semibold)).foregroundStyle(Theme.warn)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            if isNew {
+                RuleLine()
+                RuleStepper(title: "Spots on the map", value: $config.zones, range: ZoneLayout.countRange)
+            }
+            RuleNote("You place the spots. Zones only ever open on one of them.")
         }
-        Section {
-            if picksZoneCount {
-                Stepper("Zones: \(config.zones)", value: $config.zones, in: ZoneLayout.countRange)
-                note("You place them on the map after you create the game.")
+        RuleCard(title: "Taking a zone") {
+            RuleStepper(title: "Time alone inside", value: $config.takeS, range: 5...60, step: 5, text: { "\($0) sec" },
+                        spoken: { "\($0) seconds" })
+            RuleNote("One team has to be the only one inside for this long. If both teams are there, they tap for it.")
+            RuleLine()
+            RuleStepper(title: "Zone size", value: $config.zoneRadiusM, range: 10...50, step: 5,
+                        text: { Dist.text($0 * 2) }, spoken: { "\(Dist.text($0 * 2)) across" })
+        }
+        gameCard(headStart: "Both teams get this long to spread out before zones count.")
+    }
+
+    // MARK: Both
+
+    private func gameCard(headStart: String) -> some View {
+        RuleCard(title: "Game") {
+            RuleLine()
+            RuleStepper(title: "Game length", value: $config.durationMin, range: 5...120, step: 5, text: Self.minutes, spoken: Self.spokenMinutes)
+            RuleLine()
+            RuleSwitch(title: "Head start", detail: headStart, isOn: $config.headStart)
+            if config.headStart {
+                RuleStepper(title: "How long", value: $config.headStartMin, range: 1...15, text: Self.minutes, spoken: Self.spokenMinutes)
             }
-            Stepper("Zone size: \(Dist.text(config.zoneRadiusM * 2)) across", value: $config.zoneRadiusM, in: 10...50, step: 5)
-            Stepper("Seconds to take a zone: \(config.takeS)", value: $config.takeS, in: 10...60, step: 5)
-            note("The team with more players inside has to stay ahead this long.")
-        } header: {
-            SectionLabel(text: "Zones")
+            RuleLine()
+            RuleStepper(title: "Minimum players", value: $config.minPlayers, range: 2...max(2, config.capacity))
+            RuleLine()
+            RuleStepper(title: "Most players", value: $config.capacity, range: max(4, config.minPlayers)...50)
         }
     }
 
-    private func note(_ text: String) -> some View {
-        Text(text).font(.gn(.caption)).foregroundStyle(Theme.muted)
-            .fixedSize(horizontal: false, vertical: true)
-    }
+    private static func minutes(_ n: Int) -> String { "\(n) min" }
+    private static func spokenMinutes(_ n: Int) -> String { n == 1 ? "1 minute" : "\(n) minutes" }
 }

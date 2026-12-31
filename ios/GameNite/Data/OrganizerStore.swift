@@ -1,3 +1,4 @@
+import CoreLocation
 import Foundation
 import Observation
 import Supabase
@@ -16,8 +17,10 @@ final class OrganizerStore {
     var reviewQueue: [Find] = []
     /// Everyone's position (only filled when you're not playing this game).
     var positions: [VisiblePosition] = []
-    /// Hot Zone's saved zones.
+    /// Hot Zone's saved spots.
     var zones: [ZonePin] = []
+    /// Where Curfew's jail is. nil when tagged runners join the hunters.
+    var jail: JailSpot?
     /// The live state of a Curfew or Hot Zone game you're watching.
     var live: OrganizerLive?
     /// The last live update couldn't reach the server.
@@ -38,7 +41,7 @@ final class OrganizerStore {
     var joined: [Player] { roster.filter { $0.status == .joined } }
 
     func reset() {
-        games = []; selected = nil; roster = []; roles = [:]; audit = []; zones = []; clearLive()
+        games = []; selected = nil; roster = []; roles = [:]; audit = []; zones = []; jail = nil; clearLive()
         Task { await stopListening() }
     }
 
@@ -66,7 +69,7 @@ final class OrganizerStore {
     func close() async {
         if demo { return }
         await stopListening()
-        selected = nil; roster = []; roles = [:]; audit = []; reviewQueue = []; positions = []; zones = []; clearLive()
+        selected = nil; roster = []; roles = [:]; audit = []; reviewQueue = []; positions = []; zones = []; jail = nil; clearLive()
     }
 
     func loadDetail() async {
@@ -91,6 +94,7 @@ final class OrganizerStore {
             roles = Dictionary(uniqueKeysWithValues: roleRows.map { ($0.userId, $0.role) })
             audit = log
             if fresh.mode == .hotZone { try await loadZones(fresh.id) }
+            if fresh.mode == .curfew, fresh.config.hasJail { try await loadJail(fresh.id) } else { jail = nil }
         } catch { report(error) }
     }
 
@@ -102,6 +106,12 @@ final class OrganizerStore {
         // Keep the same ids while nothing changed, so the map doesn't redraw on every update.
         if saved.count == zones.count, zip(saved, zones).allSatisfy({ $0.name == $1.name && $0.lat == $1.lat && $0.lng == $1.lng }) { return }
         zones = saved.map { ZonePin(name: $0.name, lat: $0.lat, lng: $0.lng) }
+    }
+
+    private func loadJail(_ gid: UUID) async throws {
+        let saved: JailSpot? = try await supabase.rpc("game_jail", params: GameParam(gid: gid)).execute().value
+        guard selected?.id == gid else { return }
+        jail = saved
     }
 
     /// True when you've joined this game as a player. Once it starts, roles
@@ -190,19 +200,19 @@ final class OrganizerStore {
     /// Only before the lobby opens and while nobody has joined.
     var canSwitchGame: Bool { selected?.status == .draft && joined.isEmpty }
 
-    /// Turns this game into another one with that game's suggested rules and area size.
+    /// Turns this game into another one with that game's own rules and area size.
     func switchGame(_ setup: GameSetup) async -> Bool {
         guard let g = selected else { return false }
         if demo {
             var new = g
             new.mode = setup.mode; new.config = setup.config; new.boundaryM = setup.radiusM
-            zones = []
+            zones = []; jail = nil
             selected = new
             return true
         }
         return await run {
             try await supabase.rpc("set_game_mode", params: ModeParams(gid: g.id, p_mode: setup.mode, p_config: setup.config)).execute()
-            // The size is saved together with the start point; without one it's suggested again later.
+            // The size is saved together with the start point; without one the game's usual size shows.
             if let lat = g.startLat, let lng = g.startLng {
                 try await supabase.rpc("set_start_point", params: AreaParams(gid: g.id, lat: lat, lng: lng, radius_m: setup.radiusM)).execute()
             }
@@ -226,6 +236,32 @@ final class OrganizerStore {
         pins.map { ZoneParam(name: $0.trimmedName, lat: $0.lat, lng: $0.lng) }
     }
 
+    struct JailParams: Encodable {
+        let gid: UUID
+        let spot: CLLocationCoordinate2D?
+
+        enum CodingKeys: String, CodingKey { case gid, p_lat, p_lng }
+
+        /// Sends the nulls too: they mean "back to the start point".
+        func encode(to encoder: Encoder) throws {
+            var c = encoder.container(keyedBy: CodingKeys.self)
+            try c.encode(gid, forKey: .gid)
+            try c.encode(spot?.latitude, forKey: .p_lat)
+            try c.encode(spot?.longitude, forKey: .p_lng)
+        }
+    }
+
+    /// Moves the jail, or puts it back at the start point with nil.
+    func setJail(_ spot: CLLocationCoordinate2D?) async -> Bool {
+        guard let g = selected else { return false }
+        if demo {
+            guard let place = spot ?? JailLayout(game: g)?.center else { return false }
+            jail = JailSpot(lat: place.latitude, lng: place.longitude, radiusM: JailLayout.radiusM, moved: spot != nil)
+            return true
+        }
+        return await run { try await supabase.rpc("set_jail", params: JailParams(gid: g.id, spot: spot)).execute() }
+    }
+
     func shuffleTeams() async -> Bool {
         guard let g = selected else { return false }
         if demo {
@@ -242,6 +278,18 @@ final class OrganizerStore {
         let ok = await run { try await supabase.rpc("curfew_undo_tag", params: PlayerParams(gid: g.id, uid: player.userId)).execute() }
         if ok, live != nil { await loadLive() }
         return ok
+    }
+
+    /// Who this organizer may undo a tag for. Watching, that's everyone who was tagged. Playing,
+    /// it's only people their own game screen already shows as tagged: offering it for everyone
+    /// would let them test who has been caught.
+    func canUndoTag(_ player: UUID, playing: Bool, knownHunters: Set<UUID>) -> Bool {
+        guard let g = selected, g.mode == .curfew, g.status == .active else { return false }
+        if g.config.hasJail {
+            // Hunters never change here, so only people in jail were tagged.
+            return playing ? live?.curfew?.jailed.contains { $0.userId == player } == true : roles[player] == .jailed
+        }
+        return playing ? knownHunters.contains(player) : roles[player] == .hunter
     }
 
     /// Asks the server how the game is going. The organizer's map calls this every few seconds.
