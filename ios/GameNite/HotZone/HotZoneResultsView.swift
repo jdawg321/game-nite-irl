@@ -59,6 +59,7 @@ struct HotZoneResultsView: View {
             Text("Your game").font(.gn(.caption, .bold)).foregroundStyle(Theme.muted)
             line("Zones you helped take", "\(me.zonesTaken)")
             line("Time in zones", PhaseHeader.clock(me.zoneTimeS))
+            if let taps = me.taps { line("Taps in battles", taps.formatted()) }
         }
         .panel()
     }
@@ -77,6 +78,12 @@ struct HotZoneResultsView: View {
         return VStack(alignment: .leading, spacing: 0) {
             Text("Most zones taken").font(.gn(.caption, .bold)).foregroundStyle(Theme.muted).padding(.bottom, 8)
             ForEach(shown) { p in row(p) }
+            if let top = r.mostTaps, let taps = top.taps {
+                Label("Most taps: \(top.userId == app.myUserId ? "you" : top.name), \(taps.formatted())", systemImage: "hand.tap.fill")
+                    .font(.gn(.subheadline, .semibold)).foregroundStyle(top.team.tint)
+                    .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
+                    .overlay(alignment: .top) { Theme.line.frame(height: 1) }
+            }
             if r.players.count > shown.count || showAll {
                 Button(showAll ? "Show fewer" : "Show all \(r.players.count) players") { withAnimation(.snappy) { showAll.toggle() } }
                     .font(.gn(.subheadline, .bold)).foregroundStyle(Theme.neon)
@@ -93,17 +100,25 @@ struct HotZoneResultsView: View {
         return HStack(spacing: 12) {
             Text("\(p.place)").font(.display(15, .bold).monospacedDigit()).foregroundStyle(Theme.neon)
                 .frame(minWidth: 24, alignment: .leading)
-            Text(me ? "You" : p.name).font(.gn(.subheadline, .semibold)).lineLimit(1)
-            Text(p.team.name).font(.gn(.caption, .bold)).foregroundStyle(p.team.tint)
+            VStack(alignment: .leading, spacing: 1) {
+                HStack(spacing: 8) {
+                    Text(me ? "You" : p.name).font(.gn(.subheadline, .semibold)).lineLimit(1)
+                    Text(p.team.name).font(.gn(.caption, .bold)).foregroundStyle(p.team.tint)
+                }
+                if let taps = p.taps, taps > 0 {
+                    Text(HotZoneStatus.Words.taps(taps)).font(.gn(.caption)).foregroundStyle(Theme.muted)
+                }
+            }
             Spacer(minLength: 8)
             Text("\(p.zonesTaken)").font(.gn(.subheadline, .bold).monospacedDigit()).foregroundStyle(p.team.tint)
         }
         .padding(.horizontal, me ? 12 : 0)
+        .padding(.vertical, 4)
         .frame(minHeight: 44)
         .background(me ? Theme.neonSoft : .clear, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
         .overlay(alignment: .top) { if !me { Theme.line.frame(height: 1) } }
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel("\(Ordinal.string(p.place)), \(me ? "you" : p.name), \(p.team.name), \(p.zonesTaken) \(p.zonesTaken == 1 ? "zone" : "zones") taken")
+        .accessibilityLabel("\(Ordinal.string(p.place)), \(me ? "you" : p.name), \(p.team.name), \(p.zonesTaken) \(p.zonesTaken == 1 ? "zone" : "zones") taken\(p.taps.map { $0 > 0 ? ", \(HotZoneStatus.Words.taps($0))" : "" } ?? "")")
     }
 
     private var buttons: some View {
