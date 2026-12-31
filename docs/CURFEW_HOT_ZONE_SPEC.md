@@ -1,5 +1,7 @@
 # Curfew and Hot Zone: build contract
 
+This is the first version of the rules. `RULES_2_SPEC.md` changes a lot of it and wins where they differ.
+
 Repo: /Users/jordanfitts/Developer/game-nite-irl (SwiftUI iOS 18 app in ios/, Supabase SQL in supabase/). Only Sardines exists today.
 We add two game modes. Everything below is binding. If something here is impossible, do the closest thing and say so in your report.
 

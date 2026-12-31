@@ -69,9 +69,10 @@ extension Font {
         return Font(GNType.uiFont(.text, size: scaled, weight: weight))
     }
 
-    /// Sora: headings, big numbers, buttons. Scales with Dynamic Type.
-    static func display(_ size: CGFloat, _ weight: Font.Weight = .bold, relativeTo style: UIFont.TextStyle = .body) -> Font {
-        let scaled = UIFontMetrics(forTextStyle: style).scaledValue(for: size)
+    /// Sora: headings, big numbers, buttons. Scales with Dynamic Type, up to `most` points if given.
+    static func display(_ size: CGFloat, _ weight: Font.Weight = .bold, relativeTo style: UIFont.TextStyle = .body,
+                        most: CGFloat = .infinity) -> Font {
+        let scaled = min(UIFontMetrics(forTextStyle: style).scaledValue(for: size), most)
         return Font(GNType.uiFont(.display, size: scaled, weight: weight))
     }
 

@@ -130,7 +130,8 @@ struct WalkthroughView: View {
 
     private func words(_ i: Int) -> some View {
         VStack(alignment: .leading, spacing: 8) {
-            Text(walkthrough.beats[i].title).font(.display(25, .bold))
+            // Already big, so it stops growing before it pushes the explanation out of sight.
+            Text(walkthrough.beats[i].title).font(.display(25, .bold, most: 32))
             Text(walkthrough.beats[i].text)
                 .font(.gn(.body)).foregroundStyle(Theme.ink.opacity(0.85))
         }
@@ -148,7 +149,7 @@ struct WalkthroughView: View {
                 words(i)
                 ScrollView { words(i) }.id(i)
             }
-            .frame(maxHeight: typeSize.isAccessibilitySize ? 220 : nil)
+            .frame(maxHeight: typeSize.isAccessibilitySize ? 270 : nil)
             if last {
                 Button("Got it") { finish(.done) }.buttonStyle(.cta)
             } else if manual {

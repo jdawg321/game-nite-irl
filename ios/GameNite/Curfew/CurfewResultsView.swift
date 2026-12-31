@@ -66,7 +66,7 @@ struct CurfewResultsView: View {
         if r.hasJail, let me = r.me, r.runners.contains(where: { $0.userId == app.myUserId }) {
             VStack(spacing: 10) {
                 stat("You went to jail", CurfewWords.times(me.timesJailed ?? 0))
-                stat("You broke out", me.rescues.map { $0 == 0 ? "Nobody" : CurfewWords.people($0) } ?? "Nobody")
+                stat("You freed", me.rescues.map { $0 == 0 ? "Nobody" : CurfewWords.people($0) } ?? "Nobody")
             }
             .panel()
         }

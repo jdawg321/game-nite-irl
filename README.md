@@ -22,10 +22,10 @@ Supabase project: `bfilcrkwmkvrdnrbllbd` ("Game Nite IRL", Home OS organization,
 
 ## The games
 - **Sardines**: one or a few people hide, everyone else looks for them and piles in.
-- **Curfew**: hunters tag runners inside a circle of light that shrinks. Runners caught become hunters; anyone still free at the end wins.
-- **Hot Zone**: Blue and Gold take and hold zones for points. The team that's behind votes for a zone that scores triple.
+- **Curfew**: hunters tag runners inside a circle of light that shrinks. Anyone still free at the end wins. The organizer picks what a tag does: the runner joins the hunters, or goes to jail until a free runner breaks them out, one person at a time. The shrinking light (on), hints (off) and lanterns (off, and they need hints) are switches.
+- **Hot Zone**: Blue and Gold hold zones for points. 2 or 3 zones are live at once. Each stays open for a few minutes, then a new one opens on another of the 5 to 10 spots the organizer placed, and the team that's behind votes on where. When both teams are inside a zone, they tap for it.
 
-Rules, numbers and the reasons for them: `docs/CURFEW_HOT_ZONE_SPEC.md`. `games.mode` says which game it is. For Curfew and Hot Zone the app asks `mode_state` for everything on screen and `mode_results` afterwards; the server moves the game along each time a phone asks, at most once a second. Sardines still uses its own functions.
+Rules and numbers: `docs/RULES_2_SPEC.md` (now) on top of `docs/CURFEW_HOT_ZONE_SPEC.md` (the first version, still true where the newer file doesn't change it). `games.mode` says which game it is. For Curfew and Hot Zone the app asks `mode_state` for everything on screen and `mode_results` afterwards; the server moves the game along each time a phone asks, at most once a second. Sardines still uses its own functions.
 
 ## How the server stays in charge
 Clients can read what row-level security allows but can't write game tables. Every change (join, ready, open lobby, start, pause, location reports, finds, remove, terminate) is a `security definer` database function that checks who's calling and the game's state, and writes an audit log entry for organizer actions.
@@ -46,5 +46,6 @@ See `docs/TESTFLIGHT_PLAN.md`.
 - Stage 4 groundwork: in-app account deletion, reviewer sign-in, App Store Connect drafts (`docs/APP_STORE_CONNECT.md`).
 - Push: admin broadcasts and in-game notifications.
 - Incident reports: shield button on the game map → the organizer gets a push and a card with the player's live location; "Report the organizer" goes to Game Nite admins instead (hidden when the organizer is the only admin). Checks: `supabase/tests/incidents_test.sql`.
-- Curfew and Hot Zone: migrations 15 to 18, their live screens and results, teams, zone editor and organizer maps. Apply the migrations before shipping an app build that offers them.
+- Curfew and Hot Zone: migrations 15 to 18, their live screens and results, teams, zone editor and organizer maps.
+- New Curfew and Hot Zone rules (jail, switches, moving zones, tap battles): migrations 19 to 22. Apply them before shipping the app build that has these rules. Migration 20 stops if a Curfew or Hot Zone game is being played. Once they're applied, older app builds can't set up or join those two games (they're told to update); Sardines and old results still work there.
 - Not yet: GPS-loss alerts, replay viewer.
