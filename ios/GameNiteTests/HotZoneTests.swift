@@ -479,6 +479,42 @@ struct HotZoneBattleTests {
         #expect(pad.accessibilityActivate() && taps == HotZoneTapView.activationTaps)
     }
 
+    /// A finger at a set place. The simulator can't be made to tap with several real ones from here.
+    private final class Finger: UITouch {
+        let point: CGPoint
+        init(_ x: CGFloat, _ y: CGFloat) { point = .init(x: x, y: y); super.init() }
+        override func location(in view: UIView?) -> CGPoint { point }
+    }
+
+    @Test func fastOverlappingFingersAllReachTheServer() async {
+        let server = Server(), b = battle(server)
+        server.reply = .init(meter: 18)
+        b.sync(zone(1, meter: 0, blue: 1, gold: 1), team: .blue)
+        let pad = HotZoneTapView(frame: CGRect(x: 0, y: 0, width: 330, height: 184))
+        pad.diameter = 184
+        pad.tap = { b.tap($0) }
+        pad.press = { b.press($0) }
+        // Two thumbs rolling: each lands before the other lifts, and one drags off before it lifts.
+        var held = Finger(120, 80)
+        pad.touchesBegan([held], with: nil)
+        for i in 1..<20 {
+            let next = Finger(i.isMultiple(of: 2) ? 120 : 210, 90)
+            pad.touchesBegan([next], with: nil)
+            pad.touchesMoved([held], with: nil)
+            pad.touchesEnded([held], with: nil)
+            #expect(b.pressed)
+            held = next
+        }
+        // Three at once, one of them off the button, then the system takes them all away.
+        let three: Set<UITouch> = [Finger(150, 60), Finger(180, 120), Finger(5, 5)]
+        pad.touchesBegan(three, with: nil)
+        pad.touchesCancelled(three.union([held]), with: nil)
+        #expect(!b.pressed)
+        await b.flush()
+        #expect(server.got == [22])
+        b.stop()
+    }
+
     @Test func theButtonIsBigEnough() { #expect(HotZoneBattlePanel<Never>.diameter >= 176) }
 
     @Test func words() {

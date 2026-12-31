@@ -540,14 +540,18 @@ struct HotZoneGameView: View {
         TimelineView(.periodic(from: .now, by: 1)) { ctx in
             let left = vote.closesAtS - mode.elapsed(at: ctx.date)
             let mine = state?.name(vote.myVote)
+            let big = typeSize.isAccessibilitySize
+            let title = left <= 0 ? "Counting votes" : mine.map { "You voted for \($0)" } ?? "Vote for the next zone"
+            // The whole sentence doesn't fit beside the clock at the largest text sizes.
+            let short = left <= 0 ? "Counting" : mine.map { "Voted: \($0)" } ?? "Vote now"
             Button {
                 if battle.active { listShown = true } else { changing = true }
             } label: {
                 HStack(spacing: 10) {
-                    Image(systemName: mine == nil ? "mappin.and.ellipse" : "checkmark.circle.fill")
+                    if !big { Image(systemName: mine == nil ? "mappin.and.ellipse" : "checkmark.circle.fill") }
                     VStack(alignment: .leading, spacing: 1) {
-                        Text(left <= 0 ? "Counting votes" : mine.map { "You voted for \($0)" } ?? "Vote for the next zone")
-                        if !battle.active, left > 0, let turnout = HotZoneVoteCopy.turnout(vote) {
+                        Text(big ? short : title).accessibilityLabel(title)
+                        if !big, !battle.active, left > 0, let turnout = HotZoneVoteCopy.turnout(vote) {
                             Text("\(turnout). Tap to change.").font(.gn(.caption, .semibold)).foregroundStyle(Theme.muted)
                         }
                     }
