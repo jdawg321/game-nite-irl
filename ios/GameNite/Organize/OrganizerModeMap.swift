@@ -22,7 +22,7 @@ struct OrganizerModeMap: View {
                             .frame(height: 380)
                             .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
                         if let c = live.curfew { curfew(c, elapsed: t) }
-                        if let h = live.hotZone { hotZone(h, elapsed: t) }
+                        if let h = live.hotZone { hotZone(h, elapsed: t, duration: live.common.durationS) }
                     }
                 }
             } else {
@@ -54,18 +54,29 @@ struct OrganizerModeMap: View {
             }
             .accessibilityElement(children: .combine)
             if let c = live.curfew?.counts {
-                HStack {
-                    Label("\(c.runners) \(c.runners == 1 ? "runner" : "runners") left", systemImage: "figure.run")
-                        .foregroundStyle(Theme.cta)
-                    Spacer()
-                    Label("\(c.hunters) \(c.hunters == 1 ? "hunter" : "hunters")", systemImage: "binoculars.fill")
-                        .foregroundStyle(Theme.neon)
+                ViewThatFits(in: .horizontal) {
+                    HStack(spacing: 10) { counts(c, jail: live.curfew?.hasJail == true, spread: true) }
+                    VStack(alignment: .leading, spacing: 6) { counts(c, jail: live.curfew?.hasJail == true, spread: false) }
                 }
                 .font(.gn(.subheadline, .semibold))
             }
             if let s = live.hotZone?.score { score(s) }
         }
         .panel()
+    }
+
+    @ViewBuilder
+    private func counts(_ c: OrganizerCurfew.Counts, jail: Bool, spread: Bool) -> some View {
+        Label(jail ? "\(c.runners) free" : "\(c.runners) \(c.runners == 1 ? "runner" : "runners") left", systemImage: "figure.run")
+            .foregroundStyle(Theme.cta).fixedSize()
+            .accessibilityLabel("\(c.runners) \(c.runners == 1 ? "runner" : "runners") \(jail ? "free" : "left")")
+        if spread { Spacer(minLength: 0) }
+        if jail {
+            Label("\(c.jailed ?? 0) in jail", systemImage: "lock.fill").foregroundStyle(Theme.warn).fixedSize()
+            if spread { Spacer(minLength: 0) }
+        }
+        Label("\(c.hunters) \(c.hunters == 1 ? "hunter" : "hunters")", systemImage: "binoculars.fill")
+            .foregroundStyle(Theme.neon).fixedSize()
     }
 
     private func score(_ s: OrganizerHotZone.Pair) -> some View {
@@ -95,7 +106,7 @@ struct OrganizerModeMap: View {
     private func map(_ live: OrganizerLive, elapsed t: Double) -> some View {
         Map(initialPosition: Self.camera(game)) {
             if let c = live.curfew { curfewMap(c, elapsed: t) }
-            if let h = live.hotZone { hotZoneMap(h) }
+            if let h = live.hotZone { hotZoneMap(h, elapsed: t, duration: live.common.durationS) }
         }
         .mapStyle(.standard(elevation: .flat, emphasis: .muted, pointsOfInterest: .excludingAll))
         .overlay { MapTreatmentLayer() }
@@ -114,10 +125,18 @@ struct OrganizerModeMap: View {
             MapCircle(center: now.coordinate, radius: now.radiusM)
                 .foregroundStyle(Theme.neon.opacity(0.10))
                 .stroke(Theme.neon, lineWidth: 3)
-            if light.progress(t) < 1 {
+            if c.lightShrinks, light.progress(t) < 1 {
                 MapCircle(center: light.end.coordinate, radius: light.end.radiusM)
                     .foregroundStyle(.clear)
                     .stroke(.white, style: StrokeStyle(lineWidth: 2, dash: [7, 6]))
+            }
+        }
+        if let jail = c.jail {
+            MapCircle(center: jail.coordinate, radius: jail.radiusM ?? JailLayout.radiusM)
+                .foregroundStyle(Theme.warn.opacity(0.3))
+                .stroke(Theme.warn, lineWidth: 3)
+            Annotation("", coordinate: jail.coordinate) {
+                ZoneMapLabel(name: "Jail", tint: Theme.warn).offset(y: ZoneMapLabel.belowRing)
             }
         }
         if let hint = c.hint(at: t) {
@@ -136,23 +155,39 @@ struct OrganizerModeMap: View {
                     .accessibilityLabel("Lantern")
             }
         }
-        people(c.everyone)
+        // The jail has its own label and the names are listed below the map.
+        people(c.everyone.map { p in
+            var p = p
+            if p.group == "jailed", let jail = c.jail, Geo.distance(p.coordinate, jail.coordinate) <= 20 { p.showsName = false }
+            return p
+        })
     }
 
     @MapContentBuilder
-    private func hotZoneMap(_ h: OrganizerHotZone) -> some MapContent {
+    private func hotZoneMap(_ h: OrganizerHotZone, elapsed t: Double, duration: Double) -> some MapContent {
         if let lat = game.startLat, let lng = game.startLng {
             MapCircle(center: .init(latitude: lat, longitude: lng), radius: CLLocationDistance(game.boundaryM ?? 600))
                 .foregroundStyle(Theme.neon.opacity(0.04))
                 .stroke(Theme.neon.opacity(0.6), lineWidth: 2)
         }
+        ForEach(h.spots ?? []) { s in
+            MapCircle(center: s.coordinate, radius: CLLocationDistance(game.config.zoneRadiusM))
+                .foregroundStyle(.white.opacity(0.06))
+                .stroke(.white.opacity(0.6), style: StrokeStyle(lineWidth: 1.5, dash: [5, 5]))
+            Annotation("", coordinate: s.coordinate) {
+                ZoneMapLabel(name: s.name).opacity(0.75).offset(y: ZoneMapLabel.belowRing)
+                    .accessibilityElement(children: .ignore)
+                    .accessibilityLabel("\(s.name), not live")
+            }
+        }
         ForEach(h.zones ?? []) { z in
             let tint = Self.tint(z.owner)
             MapCircle(center: z.coordinate, radius: z.radiusM)
                 .foregroundStyle(tint.opacity(z.owner == nil ? 0.15 : 0.35))
-                .stroke(tint, lineWidth: z.isHot ? 5 : 3)
+                .stroke(tint, lineWidth: z.battle == nil ? 3 : 5)
             Annotation("", coordinate: z.coordinate) {
-                ZoneMapLabel(name: z.name, detail: (z.isHot ? "HOT · " : "") + (z.owner.map(OrganizerHotZone.teamName) ?? "Open"), tint: tint)
+                ZoneMapLabel(name: z.name, detail: (z.owner.map(OrganizerHotZone.teamName) ?? "Open")
+                             + (z.closesIn(t, duration: duration).map { " · \(GameSetup.clock($0))" } ?? ""), tint: tint)
                     .offset(y: ZoneMapLabel.belowRing)
             }
         }
@@ -161,7 +196,7 @@ struct OrganizerModeMap: View {
 
     private func people(_ list: [OrganizerPerson]) -> some MapContent {
         ForEach(list) { p in
-            Annotation(p.name ?? "", coordinate: p.coordinate) { OrganizerDot(person: p) }
+            Annotation(p.showsName ? p.name ?? "" : "", coordinate: p.coordinate) { OrganizerDot(person: p) }
         }
     }
 
@@ -177,8 +212,9 @@ struct OrganizerModeMap: View {
 
     @ViewBuilder
     private func curfew(_ c: OrganizerCurfew, elapsed t: Double) -> some View {
-        OrganizerLegend(items: [("figure.run", Theme.cta, "Runner"), ("binoculars.fill", Theme.neon, "Hunter"),
-                                ("exclamationmark", Theme.outside, "Outside the light"), ("clock", Theme.muted, "Old spot")])
+        OrganizerLegend(items: [("figure.run", Theme.cta, "Runner"), ("binoculars.fill", Theme.neon, "Hunter")]
+                        + (c.hasJail ? [("lock.fill", Theme.warn, "In jail")] : [])
+                        + [("exclamationmark", Theme.outside, "Outside the light"), ("clock", Theme.muted, "Old location")])
         if !c.outside.isEmpty {
             Banner(icon: "exclamationmark.triangle.fill",
                    text: "Outside the light: " + c.outside.map { $0.name ?? "Player" }.joined(separator: ", "), tint: Theme.outside)
@@ -188,7 +224,11 @@ struct OrganizerModeMap: View {
                    + ". Ask them to check their location settings.", tint: Theme.warn)
         }
         VStack(alignment: .leading, spacing: 10) {
-            if let light = c.light { line("sun.max.fill", light.text(t)) }
+            if !c.lightShrinks {
+                line("sun.max.fill", "The light stays the same all game")
+            } else if let light = c.light {
+                line("sun.max.fill", light.text(t))
+            }
             if c.hint(at: t) != nil {
                 line("scope", "Hunters can see a hint right now")
             } else if let next = c.nextHintS, next > t {
@@ -201,36 +241,90 @@ struct OrganizerModeMap: View {
             }
         }
         .panel()
+        if c.hasJail { jail(c, elapsed: t) }
         Text("Someone tagged by mistake? Open Players and choose Undo tag.")
             .font(.gn(.footnote)).foregroundStyle(Theme.muted)
     }
 
+    /// Who is in jail and whether they've reached it.
+    private func jail(_ c: OrganizerCurfew, elapsed t: Double) -> some View {
+        VStack(alignment: .leading, spacing: 10) {
+            SectionLabel(text: "Jail")
+            if c.jailed.isEmpty {
+                Text("Nobody is in jail.").font(.gn(.subheadline)).foregroundStyle(Theme.muted)
+            }
+            ForEach(c.jailed) { p in
+                HStack(alignment: .firstTextBaseline, spacing: 10) {
+                    Text(p.name ?? "Player").font(.gn(.subheadline, .semibold))
+                    Spacer(minLength: 0)
+                    Text(p.text(t)).font(.gn(.footnote, .semibold).monospacedDigit())
+                        .foregroundStyle(p.arrived == true ? Theme.warn : Theme.muted)
+                }
+                .accessibilityElement(children: .combine)
+            }
+        }
+        .panel()
+    }
+
     @ViewBuilder
-    private func hotZone(_ h: OrganizerHotZone, elapsed t: Double) -> some View {
-        OrganizerLegend(items: [("b.circle.fill", Theme.neon, "Blue"), ("g.circle.fill", Theme.warn, "Gold"), ("clock", Theme.muted, "Old spot")])
-        line("flame.fill", h.moment(at: t)).panel()
+    private func hotZone(_ h: OrganizerHotZone, elapsed t: Double, duration: Double) -> some View {
+        OrganizerLegend(items: [("b.circle.fill", Theme.neon, "Blue"), ("g.circle.fill", Theme.warn, "Gold"), ("clock", Theme.muted, "Old location")])
+        VStack(alignment: .leading, spacing: 8) {
+            line(h.openVote(at: t) == nil ? "clock" : "hand.raised.fill", h.moment(at: t))
+            if let vote = h.openVote(at: t) {
+                if let closing = h.name(vote.closingZoneId) {
+                    Text("\(closing) closes when the vote ends.").font(.gn(.footnote)).foregroundStyle(Theme.muted)
+                }
+                if let voted = vote.voted, let voters = vote.voters {
+                    Text("\(voted) of \(voters) voted" + (h.tallyText(vote).map { ": \($0)" } ?? ""))
+                        .font(.gn(.footnote, .semibold)).foregroundStyle(Self.tint(vote.team))
+                }
+            } else if let opened = h.openedText(at: t) {
+                Text(opened).font(.gn(.footnote, .semibold)).foregroundStyle(Theme.ink)
+            }
+        }
+        .panel()
         VStack(alignment: .leading, spacing: 0) {
             ForEach(Array((h.zones ?? []).enumerated()), id: \.element.id) { i, z in
                 if i > 0 { Divider().overlay(Theme.line) }
-                HStack(spacing: 10) {
-                    VStack(alignment: .leading, spacing: 2) {
-                        HStack(spacing: 6) {
-                            Text(z.name).font(.gn(.subheadline, .bold))
-                            if z.isHot { Pill(text: "Hot", tint: Theme.crit) }
-                        }
-                        Text(z.statusText).font(.gn(.caption)).foregroundStyle(Self.tint(z.owner ?? z.taking))
-                    }
-                    Spacer()
-                    if let b = z.blue, let g = z.gold {
-                        Text("\(b) Blue · \(g) Gold").font(.gn(.caption, .semibold).monospacedDigit()).foregroundStyle(Theme.muted)
-                    }
-                }
-                .padding(.vertical, 10)
-                .accessibilityElement(children: .combine)
+                zoneRow(z, elapsed: t, duration: duration)
             }
         }
         .padding(.vertical, -6)
         .panel()
+    }
+
+    private func zoneRow(_ z: OrganizerHotZone.Zone, elapsed t: Double, duration: Double) -> some View {
+        VStack(alignment: .leading, spacing: 4) {
+            HStack(alignment: .firstTextBaseline, spacing: 10) {
+                Text(z.name).font(.gn(.subheadline, .bold))
+                Spacer(minLength: 0)
+                Text(z.closesIn(t, duration: duration).map { "closes in \(GameSetup.clock($0))" } ?? "open to the end")
+                    .font(.gn(.footnote, .semibold).monospacedDigit()).foregroundStyle(Theme.ink.opacity(0.8))
+            }
+            Text(z.statusText).font(.gn(.footnote)).foregroundStyle(Self.tint(z.owner ?? z.taking))
+                .fixedSize(horizontal: false, vertical: true)
+            if let battle = z.battle {
+                GeometryReader { geo in
+                    HStack(spacing: 0) {
+                        Theme.neon.frame(width: geo.size.width * battle.blueShare)
+                        Theme.warn
+                    }
+                    .overlay(alignment: .leading) {
+                        Rectangle().fill(.white).frame(width: 3).offset(x: geo.size.width * battle.blueShare - 1.5)
+                    }
+                }
+                .frame(height: 10)
+                .clipShape(Capsule())
+                .padding(.vertical, 2)
+                .accessibilityHidden(true)
+            }
+            if let b = z.blue, let g = z.gold {
+                Text("\(b) Blue · \(g) Gold inside").font(.gn(.caption).monospacedDigit()).foregroundStyle(Theme.muted)
+            }
+        }
+        .padding(.vertical, 10)
+        .accessibilityElement(children: .combine)
     }
 
     private func line(_ icon: String, _ text: String) -> some View {
@@ -247,6 +341,7 @@ struct OrganizerDot: View {
         if person.isStale { return ("clock", Theme.muted, "old location") }
         switch person.group {
         case "hunter": return ("binoculars.fill", Theme.neon, "hunter")
+        case "jailed": return ("lock.fill", Theme.warn, "in jail")
         case "blue": return ("b.circle.fill", Theme.neon, "Blue")
         case "gold": return ("g.circle.fill", Theme.warn, "Gold")
         default:

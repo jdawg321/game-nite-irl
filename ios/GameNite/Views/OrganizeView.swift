@@ -8,6 +8,8 @@ struct OrganizeView: View {
     @State private var path: [UUID] = []
     @State private var creating = false
     @State private var deleting: Game?
+    /// A Hot Zone game that was just created and goes straight to placing its spots.
+    @State private var placingSpots: UUID?
 
     private var store: OrganizerStore { app.organizer }
 
@@ -69,14 +71,15 @@ struct OrganizeView: View {
             .background(Theme.bg)
             .refreshable { await reload() }
             .navigationDestination(for: UUID.self) { id in
-                OrganizerGameView(gameId: id)
+                OrganizerGameView(gameId: id, placeSpots: $placingSpots)
             }
             .navigationDestination(isPresented: Binding(get: { app.openBroadcast }, set: { app.openBroadcast = $0 })) {
                 BroadcastView()
             }
             .sheet(isPresented: $creating) {
-                NewGameView { newId in
+                NewGameView { newId, placeSpots in
                     creating = false
+                    placingSpots = placeSpots ? newId : nil
                     path = [newId]
                 }
             }
@@ -149,6 +152,7 @@ extension GameStatus {
 
 struct OrganizerGameView: View {
     let gameId: UUID
+    @Binding var placeSpots: UUID?
     @Environment(AppState.self) private var app
     @Environment(\.dismiss) private var dismiss
     @State private var section: Section = .players
@@ -169,6 +173,7 @@ struct OrganizerGameView: View {
     @State private var areaPin: CLLocationCoordinate2D?
 
     @State private var editingZones = false
+    @State private var movingJail = false
     @State private var undoing: Player?
 
     enum Section: Hashable { case players, teams, map, finds, rules, log }
@@ -221,6 +226,7 @@ struct OrganizerGameView: View {
                     }
                     #if DEBUG
                     .defaultScrollAnchor(ProcessInfo.processInfo.arguments.contains("-demoModesBottom") ? .bottom : .top)
+                    .modifier(DemoScroll())
                     #endif
                     .refreshable { await store.loadDetail(); await app.safety.loadIncidents() }
                     actionBar(game)
@@ -229,7 +235,7 @@ struct OrganizerGameView: View {
                 ProgressView().tint(Theme.neon).frame(maxWidth: .infinity, maxHeight: .infinity)
             }
         }
-        .modifier(ModeControls(game: game, areaM: game.map(savedRadius) ?? 600, editingZones: $editingZones,
+        .modifier(ModeControls(game: game, editingZones: $editingZones, movingJail: $movingJail,
                                undoing: $undoing, switched: showSwitchedGame))
         .background(Theme.bg)
         .navigationTitle("")
@@ -237,6 +243,13 @@ struct OrganizerGameView: View {
         .task {
             if let g = store.games.first(where: { $0.id == gameId }) { await store.open(g) }
             if let g = game { draft = g.config; radius = savedRadius(g) }
+            if placeSpots == gameId {
+                placeSpots = nil
+                section = .rules
+                // The New game sheet has to be gone before the map can open.
+                try? await Task.sleep(for: .seconds(0.7))
+                editingZones = game?.startLat != nil
+            }
             #if DEBUG
             openDemoScreen()
             #endif
@@ -329,7 +342,7 @@ struct OrganizerGameView: View {
         draft = new
     }
 
-    /// Switched to another game: its own rules and suggested area size.
+    /// Switched to another game: its own rules and area size.
     private func showSwitchedGame(_ setup: GameSetup) {
         section = .rules
         draft = setup.config
@@ -339,14 +352,14 @@ struct OrganizerGameView: View {
     private var startMessage: String {
         switch game?.mode {
         case .curfew: "Rules lock and hunters are chosen. Players see their role right away."
-        case .hotZone: "Rules, zones and teams lock. Players see their team right away."
+        case .hotZone: "Rules, spots and teams lock. Players see their team right away."
         default: "Rules lock and roles are assigned. Players see their role right away."
         }
     }
 
-    /// The area size to show: what's saved, or the suggested size until there's a start point.
+    /// The area size to show: what's saved, or the game's usual size until there's a start point.
     private func savedRadius(_ g: Game) -> Int {
-        if g.mode.usesModeState, g.startLat == nil { return GameSetup.radiusM(for: g.config) }
+        if g.mode.usesModeState, g.startLat == nil { return GameSetup.radiusM(for: g.mode) }
         return g.boundaryM ?? 600
     }
 
@@ -454,7 +467,7 @@ struct OrganizerGameView: View {
                         .accessibilityLabel(p.ready ? "Ready" : "Not ready")
                     if p.status == .joined && !game.status.isOver {
                         Menu {
-                            if canUndoTag(p, in: game) {
+                            if canUndoTag(p) {
                                 Button("Undo tag", systemImage: "arrow.uturn.backward") { undoing = p }
                             }
                             Button("Remove from game", role: .destructive) { removing = p }
@@ -469,6 +482,12 @@ struct OrganizerGameView: View {
                 .padding(.vertical, 8)
                 .opacity(p.status == .joined ? 1 : 0.5)
                 Divider().overlay(Theme.surface2)
+            }
+        }
+        .task(id: needsJailList) {
+            while needsJailList, !Task.isCancelled {
+                await store.loadLive()
+                try? await Task.sleep(for: .seconds(10))
             }
         }
     }
@@ -500,13 +519,14 @@ struct OrganizerGameView: View {
         .padding(.vertical, 8)
     }
 
-    /// Only for hunters, and when you're playing, only for people your own game screen already
-    /// shows as hunters. Offering it for everyone would let you test who has been caught.
-    private func canUndoTag(_ p: Player, in game: Game) -> Bool {
-        guard game.mode == .curfew, game.status == .active else { return false }
-        guard rolesHidden else { return store.roles[p.userId] == .hunter }
-        guard app.current?.id == game.id, let state = app.mode.curfew else { return false }
-        return state.knownHunters(me: app.myUserId).contains(p.userId)
+    private func canUndoTag(_ p: Player) -> Bool {
+        let known = app.current?.id == gameId ? app.mode.curfew?.knownHunters(me: app.myUserId) ?? [] : []
+        return store.canUndoTag(p.userId, playing: rolesHidden, knownHunters: known)
+    }
+
+    /// Playing your own jail game, the list of who's in jail comes from your own view of the game.
+    private var needsJailList: Bool {
+        rolesHidden && section == .players && game?.mode == .curfew && game?.config.hasJail == true && game?.status == .active
     }
 
     @ViewBuilder
@@ -536,6 +556,8 @@ struct OrganizerGameView: View {
                 Pill(text: "Hidden")
             } else if role == .hunter {
                 Pill(text: "Hunter", tint: Theme.neon)
+            } else if role == .jailed {
+                Pill(text: "In jail", tint: Theme.warn)
             } else if role == .runner {
                 Pill(text: "Runner", tint: Theme.cta)
             }
@@ -644,6 +666,11 @@ struct OrganizerGameView: View {
             if game.mode.usesModeState {
                 if game.mode == .hotZone {
                     ZonesCard(game: game, zones: store.zones, locked: locked) { editingZones = true }
+                        .id("spotsCard")
+                }
+                if game.mode == .curfew, draft.hasJail || (locked && game.config.hasJail) {
+                    JailCard(game: game, jail: store.jail, locked: locked) { movingJail = true }
+                        .id("jailCard")
                 }
                 ModeRulesEditor(config: $draft, radiusM: radius).disabled(locked)
             } else {
@@ -751,7 +778,7 @@ struct OrganizerGameView: View {
                     Button("Open lobby") { Task { await store.openLobby() } }
                         .buttonStyle(.cta).disabled(store.busy)
                 case .lobby where game.mode.usesModeState:
-                    let step = GameSetup.nextStep(game: game, zones: store.zones, joined: store.joined.count,
+                    let step = GameSetup.nextStep(game: game, zones: store.zones, jail: store.jail, joined: store.joined.count,
                                                   roles: store.joined.map { store.roles[$0.userId] ?? .pending })
                     // Until it's ready to start, the button takes you to what's missing.
                     if step.isWaiting {
@@ -805,9 +832,12 @@ extension OrganizerGameView {
         switch step {
         case nil: confirmStart = true
         case .startPoint: section = .rules
-        case .zones, .fixZones:
+        case .spots, .fixSpots:
             section = .rules
             editingZones = true
+        case .moveJail:
+            section = .rules
+            movingJail = true
         case .teams: section = .teams
         case .players: break
         }
@@ -818,6 +848,7 @@ extension OrganizerGameView {
         guard let screen = OrganizerDemo.screen(ProcessInfo.processInfo.arguments) else { return }
         section = screen
         if ProcessInfo.processInfo.arguments.contains(where: { $0 == "-demoModesZones" || $0 == "-demoModesZoneEdit" }) { editingZones = true }
+        if ProcessInfo.processInfo.arguments.contains("-demoModesJailEdit") { movingJail = true }
     }
     #endif
 }
@@ -847,7 +878,8 @@ struct StateStrip: View {
 // MARK: - New game
 
 struct NewGameView: View {
-    let onCreated: (UUID) -> Void
+    /// The new game, and whether to go straight to placing its spots.
+    let onCreated: (UUID, Bool) -> Void
     @Environment(AppState.self) private var app
     @Environment(\.dismiss) private var dismiss
     @State private var title = GameSetup.defaultTitle(.sardines)
@@ -857,7 +889,6 @@ struct NewGameView: View {
     @State private var config = GameConfig()
     @State private var startPin: CLLocationCoordinate2D?
     @State private var radius = 600
-    @State private var players = GameSetup.defaultPlayers
     @State private var picking = false
 
     private var valid: Bool { (3...60).contains(title.trimmingCharacters(in: .whitespaces).count) }
@@ -886,17 +917,25 @@ struct NewGameView: View {
                     Text(startFooter)
                 }
                 if config.mode.usesModeState {
-                    ModeRulesEditor(config: $config, radiusM: radius, picksZoneCount: true)
+                    ModeRulesEditor(config: $config, radiusM: radius, isNew: true)
+                    if config.mode == .hotZone { placeSpotsButton }
                 } else {
                     RulesEditor(config: $config)
                 }
             }
+            #if DEBUG
+            .modifier(DemoScroll())
+            #endif
             .scrollContentBackground(.hidden)
             .background(Theme.bg)
             .navigationTitle("New game")
             .navigationBarTitleDisplayMode(.inline)
             .navigationDestination(isPresented: $picking) {
-                GamePickerView(current: GameSetup(mode: config.mode, players: players, config: config, radiusM: radius)) { use($0) }
+                GamePickerView { mode in
+                    // The same game keeps the rules you already set.
+                    if mode != config.mode { use(.starting(mode)) }
+                    picking = false
+                }
             }
             #if DEBUG
             .onAppear {
@@ -916,12 +955,7 @@ struct NewGameView: View {
 
     private var gameRow: some View {
         HStack {
-            VStack(alignment: .leading, spacing: 2) {
-                Text(config.mode.name).font(.gn(.headline)).foregroundStyle(Theme.ink)
-                if config.mode.usesModeState {
-                    Text("Set up for about \(players) players").font(.gn(.footnote)).foregroundStyle(Theme.muted)
-                }
-            }
+            Text(config.mode.name).font(.gn(.headline)).foregroundStyle(Theme.ink)
             Spacer()
             Text("Change").font(.gn(.subheadline, .semibold)).foregroundStyle(Theme.neon)
             Image(systemName: "chevron.right").font(.gn(.footnote, .bold)).foregroundStyle(Theme.muted)
@@ -934,8 +968,8 @@ struct NewGameView: View {
     private var startFooter: String {
         let here = "Players tap Here within 330 ft of this pin to ready up. You can change it until the game starts."
         return switch config.mode {
-        case .curfew: here + " The circle is the light at the start, so keep it off busy roads."
-        case .hotZone: here + " Every zone has to fit inside the circle."
+        case .curfew: here + (config.lightShrinks ? " The circle is the light at the start" : " The circle is the light all game") + ", so keep it off busy roads."
+        case .hotZone: here + " Every spot has to fit inside the circle."
         default: here
         }
     }
@@ -944,11 +978,31 @@ struct NewGameView: View {
         title = GameSetup.title(title, from: config.mode, to: setup.mode)
         config = setup.config
         radius = setup.radiusM
-        players = setup.players
-        picking = false
     }
 
-    private func create() async {
+    /// Creates the game and opens the map for its spots.
+    private var placeSpotsButton: some View {
+        Section {
+            VStack(alignment: .leading, spacing: 10) {
+                if startPin == nil {
+                    Button("Next: place the spots") {}
+                        .buttonStyle(SecondaryButtonStyle(tint: Theme.muted))
+                        .disabled(true)
+                    RuleNote("Set the start point above first. The spots go around it.")
+                        .padding(.horizontal, 16)
+                } else {
+                    Button(app.organizer.busy ? "Creating…" : "Next: place the spots") { Task { await create(placeSpots: true) } }
+                        .buttonStyle(.cta)
+                        .disabled(!valid || app.organizer.busy)
+                }
+            }
+            .id("placeSpots")
+        }
+        .listRowInsets(EdgeInsets())
+        .listRowBackground(Color.clear)
+    }
+
+    private func create(placeSpots: Bool = false) async {
         guard let me = app.myUserId else { return }
         let ok = await app.organizer.create(
             title: title.trimmingCharacters(in: .whitespaces), kind: kind,
@@ -958,7 +1012,7 @@ struct NewGameView: View {
             if let pin = startPin {
                 _ = await app.organizer.setArea(lat: pin.latitude, lng: pin.longitude, radius: radius)
             }
-            onCreated(id)
+            onCreated(id, placeSpots)
         }
     }
 }

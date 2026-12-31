@@ -36,7 +36,7 @@ struct EventDetailView: View {
                         VStack(alignment: .leading, spacing: 10) {
                             Text("How this game works").font(.gn(.headline))
                             if game.mode.usesModeState {
-                                Text(game.mode.pitch).font(.gn(.subheadline)).foregroundStyle(Theme.muted)
+                                Text(game.config.pitch).font(.gn(.subheadline)).foregroundStyle(Theme.muted)
                                 ModeRulesSummary(config: game.config)
                             } else {
                                 RulesSummary(config: game.config)
@@ -127,13 +127,20 @@ struct ModeRulesSummary: View {
         let players = "\(c.minPlayers)–\(c.capacity)"
         switch c.mode {
         case .curfew:
-            return [("Hunters", "\(c.hunters) at the start, \(c.hiderMethodText)"), ("Head start", start),
-                    ("Game ends", "Every runner is caught, or \(c.durationMin) min"),
-                    ("Hints", "Hunters see a rough spot every \(c.hintEveryMin) min"),
-                    ("Tagged", "You become a hunter"), ("Players", players)]
+            var rows = [("Hunters", "\(c.hunters) at the start, \(c.hiderMethodText)"), ("Head start", start),
+                        ("Tagged", c.hasJail ? "You go to jail until a runner frees you" : "You become a hunter"),
+                        ("Game ends", c.hasJail ? "Every runner is in jail, or \(c.durationMin) min"
+                                                : "Every runner is caught, or \(c.durationMin) min"),
+                        ("Light", c.lightShrinks ? "Shrinks during the game" : "Stays the same all game")]
+            if c.hints { rows.append(("Hints", "Hunters see a rough spot every \(c.hintEveryMin) min")) }
+            if c.lanterns { rows.append(("Lanterns", "Reach one to stay out of the hints for a while")) }
+            return rows + [("Players", players)]
         case .hotZone:
-            return [("Teams", "Blue and Gold"), ("Zones", "\(c.zones), taken by the team with more players inside"),
-                    ("Game ends", "After \(c.durationMin) min. Most points wins."), ("Players", players)]
+            var rows = [("Teams", "Blue and Gold"),
+                        ("Zones", "\(c.zonesLive) live at once. Each closes after \(c.zoneOpenMin) min and a new one opens."),
+                        ("Taking one", "Be the only team inside for \(c.takeS) seconds. If both teams are there, tap for it.")]
+            if c.headStart { rows.append(("Head start", start)) }
+            return rows + [("Game ends", "After \(c.durationMin) min. Most points wins."), ("Players", players)]
         case .sardines, .unknown:
             return []
         }
