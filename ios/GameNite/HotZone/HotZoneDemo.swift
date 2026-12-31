@@ -3,16 +3,23 @@ import Foundation
 
 /// Sample data for screenshots: launch with -demoOrganizer and one of these. No network.
 ///   -demoHotZoneCountdown, HeadStart    before play
-///   -demoHotZoneLive (or Hot)           a hot zone, seen from outside it
-///   -demoHotZoneOpen                    the first minutes, nobody ahead
-///   -demoHotZoneTaking, Losing, Even, Holding, Outnumbered    standing in a zone
-///   -demoHotZoneTook, Lost, TurnedHot   the change lands 2 s after launch
-///   -demoHotZoneVote, VotePicked, VoteLate, Voted             your team calls the hot zone; back on the map
+///   -demoHotZoneLive, Three, Ten        two zones live, seen from outside them (three live, ten spots)
+///   -demoHotZoneOpen                    the first seconds, nobody holds anything
+///   -demoHotZoneInside, Taking, Holding standing in a zone without the other team
+///   -demoHotZoneBattle, BattleGold, BattleLosing, BattleAlmost    a tap battle you can really play:
+///                                       Gold taps back about 3 times a second (Almost is a few taps from winning)
+///   -demoHotZoneBattleHeld              your team is at its end of the bar
+///   -demoHotZoneBattleAlone             the other team has just stepped out
+///   -demoHotZoneBattleVote              a battle while your team votes
+///   -demoHotZoneBattleOffline           taps aren't getting through
+///   -demoHotZoneVote, VotePicked, VoteList, VoteInside, VoteTied, Voted    your team picks the next zone
 ///   -demoHotZoneWaiting                 the other team is voting
+///   -demoHotZoneNew, NewRandom, NewInside    a zone just opened
+///   -demoHotZoneMoves, Took, Lost       the change lands 2 s after launch
 ///   -demoHotZoneGold                    the same game from Gold
 ///   -demoHotZoneWatching                an organizer who isn't playing
-///   -demoHotZoneQuiet, Offline, Outside, LastMinute, Seven
-///   -demoHotZonePaused, Results, ResultsLost, ResultsTie, ResultsStopped, ResultsMissing, Walkthrough
+///   -demoHotZoneQuiet, Offline, Outside, LastMinute
+///   -demoHotZonePaused, Results, ResultsLost, ResultsTie, ResultsStopped, ResultsOld, ResultsMissing, Walkthrough
 @MainActor
 enum HotZoneDemo {
     static let title = "Friday Night Hot Zone"
@@ -33,7 +40,7 @@ enum HotZoneDemo {
             app.showWalkthrough = true
         case "Paused":
             app.showDemoGame(.hotZone, title: title, status: .paused, role: .blue)
-        case "Results", "ResultsLost", "ResultsTie", "ResultsStopped", "ResultsMissing":
+        case "Results", "ResultsLost", "ResultsTie", "ResultsStopped", "ResultsOld", "ResultsMissing":
             results(app, String(key))
         default:
             live(app, String(key))
@@ -49,50 +56,72 @@ enum HotZoneDemo {
         (base.lat + north / 111_320, base.lng + east / (111_320 * cos(base.lat * .pi / 180)))
     }
 
-    static func zone(_ id: Int, _ name: String, _ east: Double, _ north: Double, _ owner: HotZoneTeam?) -> HotZoneState.Zone {
-        let p = place(east, north)
-        return HotZoneState.Zone(id: id, name: name, lat: p.lat, lng: p.lng, radiusM: 20, owner: owner)
+    private static let layout: [(name: String, east: Double, north: Double)] = [
+        ("Oak", -45, 105), ("Slide", 120, 50), ("Bridge", -125, 5), ("Pond", 65, -95), ("Field", -70, -100), ("Stairs", 0, 0),
+        ("Gate", 45, 160), ("Court", 165, -40), ("Garden", -150, 100), ("Steps", -5, -170),
+    ]
+
+    static func zone(_ id: Int, _ owner: HotZoneTeam?, opened: Double, closes: Double) -> HotZoneState.Zone {
+        let l = layout[id - 1], p = place(l.east, l.north)
+        return .init(id: id, name: l.name, lat: p.lat, lng: p.lng, radiusM: 20, owner: owner, openedS: opened, closesS: closes)
     }
 
-    /// Mid-game: Blue holds Oak and Bridge, Gold holds the rest, and Blue called Bridge.
-    static func sample(team: HotZoneTeam = .blue) -> HotZoneState {
-        let blue: [(String, Double, Double)] = [("Lucas", 8, -6), ("Maya", -122, 96), ("Priya", 14, 9), ("Leo", -60, 40), ("Dev", 60, -70)]
-        let gold: [(String, Double, Double)] = [("Theo", 118, 112), ("Ava", -118, -104), ("Nina", 104, -96), ("Eli", 40, 60), ("Kai", 90, 20)]
+    static func spot(_ id: Int) -> HotZoneState.Spot {
+        let l = layout[id - 1], p = place(l.east, l.north)
+        return .init(id: id, name: l.name, lat: p.lat, lng: p.lng)
+    }
+
+    /// 7:20 in: Blue holds Oak for 1:48 more, Gold holds Pond for 3:20.
+    static func sample(team: HotZoneTeam = .blue, elapsed: Double = 440, spots: Int = 6) -> HotZoneState {
+        let blue: [(String, Double, Double)] = [("Lucas", -52, 100), ("Maya", -36, 110), ("Priya", 90, 20), ("Leo", -90, 60), ("Dev", 20, -40)]
+        let gold: [(String, Double, Double)] = [("Theo", 60, -90), ("Ava", 72, -101), ("Nina", 104, -40), ("Eli", 40, 60), ("Kai", -60, -60)]
         let people = (team == .blue ? blue : gold).enumerated().map { i, p in
             let at = place(p.1, p.2)
             return HotZoneState.Person(userId: UUID(), name: p.0, lat: at.lat, lng: at.lng, group: team.rawValue, stale: i == 4)
         }
-        let me = place(-20, -48)
+        let me = place(-20, 35)
         return HotZoneState(
-            me: .init(team: team, zoneId: nil, zonesTaken: 4, zoneTimeS: 312),
-            score: HotZoneScore(blue: 412, gold: 438), teams: HotZoneScore(blue: 6, gold: 6),
-            zones: [zone(1, "Oak", -120, 100, .blue), zone(2, "Slide", 115, 110, .gold), zone(3, "Bridge", 0, 0, .blue),
-                    zone(4, "Pond", -115, -105, .gold), zone(5, "Field", 105, -98, .gold)],
-            hot: nil, nextVoteS: nil, vote: nil,
+            me: .init(team: team, zoneId: nil, zonesTaken: 4, zoneTimeS: 312, taps: 96),
+            score: HotZoneScore(blue: 96, gold: 122), teams: HotZoneScore(blue: 6, gold: 6),
+            zones: [zone(1, .blue, opened: elapsed - 132, closes: elapsed + 108), zone(4, .gold, opened: elapsed - 40, closes: elapsed + 200)],
+            spots: (1...spots).filter { $0 != 1 && $0 != 4 }.map(spot),
+            vote: nil, nextVoteS: elapsed + 78, lastOpened: nil, takeS: 10,
             people: people + [HotZoneState.Person(userId: UUID(), name: "Jordan", lat: me.lat, lng: me.lng, group: "me")])
     }
 
     private static func live(_ app: AppState, _ key: String) {
-        var s = sample()
-        var elapsed = 668.0
+        var elapsed = 440.0
         var config = GameConfig(mode: .hotZone)
-        var role = PlayerRole.blue
-        func hot(_ zone: Int, until: Double = 800) {
-            s.hot = .init(zoneId: zone, calledBy: .blue, untilS: until)
-            for i in s.zones.indices { s.zones[i].hot = s.zones[i].id == zone }
+        let role: PlayerRole = key.contains("Gold") ? .gold : .blue
+        var s = sample(team: HotZoneTeam(role: role)!, spots: key == "Ten" ? 10 : 6)
+        /// Stands you in Oak with these players.
+        func stand(_ blue: Int, _ gold: Int, owner: HotZoneTeam?, taking: HotZoneTeam? = nil, seconds: Double = 0, meter: Double? = nil) {
+            s.me?.zoneId = 1
+            s.zones[0].blue = blue; s.zones[0].gold = gold
+            s.zones[0].owner = owner; s.zones[0].taking = taking; s.zones[0].takingS = seconds
+            s.zones[0].battle = meter.map { .init(meter: $0) }
+            let me = place(-48, 97)
+            if let i = s.people.firstIndex(where: { $0.group == "me" }) { s.people[i].lat = me.lat; s.people[i].lng = me.lng }
         }
-        /// Puts you in Bridge with these players.
-        func stand(_ blue: Int, _ gold: Int, owner: HotZoneTeam?, taking: HotZoneTeam? = nil, seconds: Double = 0) {
-            s.me?.zoneId = 3
-            s.zones[2].blue = blue; s.zones[2].gold = gold
-            s.zones[2].owner = owner; s.zones[2].taking = taking; s.zones[2].takingS = seconds
-            s.zones[2].contested = blue > 0 && gold > 0
+        /// Oak closes in `left` seconds, and Blue picks what's next.
+        func vote(_ left: Double = 24, mine: Int? = nil, team: HotZoneTeam = .blue) {
+            s.zones[0].closesS = elapsed + left; s.zones[0].openedS = elapsed + left - 240
+            s.zones[1].closesS = elapsed + left + 92
+            s.nextVoteS = nil
+            s.vote = .init(round: 3, team: team, closingZoneId: 1, closesAtS: elapsed + left)
+            if team.rawValue == s.me?.team.rawValue || s.me == nil {
+                s.vote?.tally = [.init(zoneId: 3, votes: 3), .init(zoneId: 2, votes: 1), .init(zoneId: 5, votes: 0), .init(zoneId: 6, votes: 0)]
+                s.vote?.voted = 4; s.vote?.voters = 6; s.vote?.myVote = mine
+            }
         }
-        /// 4:00 in, before the first vote.
-        func early() {
-            elapsed = 240
-            s.nextVoteS = 600
-            s.score = HotZoneScore(blue: 96, gold: 81)
+        /// Oak has just closed and Bridge is open.
+        func moved(_ ago: Double, by team: HotZoneTeam?) {
+            s.zones[0] = zone(3, nil, opened: elapsed - ago, closes: elapsed - ago + 240)
+            s.zones[1].closesS = elapsed + 92
+            s.spots = [1, 2, 5, 6].map(spot)
+            s.vote = nil; s.nextVoteS = elapsed + 62
+            s.lastOpened = .init(zoneId: 3, calledBy: team, openedS: elapsed - ago, closedZoneId: 1)
+            s.score = HotZoneScore(blue: 114, gold: 140)
         }
 
         switch key {
@@ -100,68 +129,126 @@ enum HotZoneDemo {
             if key == "HeadStart" { config.headStart = true; config.headStartMin = 2 }
             elapsed = key == "HeadStart" ? -75 : -6
             s.score = HotZoneScore()
-            s.nextVoteS = 600
-            for i in s.zones.indices { s.zones[i].owner = nil }
+            s.zones = [zone(1, nil, opened: 0, closes: 120), zone(4, nil, opened: 0, closes: 240)]
+            s.nextVoteS = 90
         case "Open":
-            elapsed = 20
-            s.score = HotZoneScore(); s.nextVoteS = 600
-            for i in s.zones.indices { s.zones[i].owner = nil }
-            s.zones[1].taking = .gold; s.zones[1].takingS = 6
-        case "Taking": early(); stand(3, 1, owner: .gold, taking: .blue, seconds: 6)
-        case "Losing": early(); stand(1, 3, owner: .blue, taking: .gold, seconds: 11)
-        case "Even": early(); stand(2, 2, owner: .gold)
-        case "Holding": stand(3, 2, owner: .blue); hot(3)
-        case "Outnumbered": hot(5); stand(1, 3, owner: .gold)
-        case "Took": early(); stand(3, 1, owner: .gold, taking: .blue, seconds: 18)
-        case "Lost": early(); stand(1, 3, owner: .blue, taking: .gold, seconds: 18)
-        case "TurnedHot": elapsed = 619
-        case "Vote", "VotePicked", "Voted", "VoteLate":
-            elapsed = key == "VoteLate" ? 1025 : 604
-            s.vote = .init(round: key == "VoteLate" ? 3 : 1, team: .blue, closesAtS: key == "VoteLate" ? 1040 : 620,
-                           myVote: key == "Voted" ? 3 : nil,
-                           tally: [.init(zoneId: 1, votes: 2), .init(zoneId: 2, votes: 1), .init(zoneId: 3, votes: 3),
-                                   .init(zoneId: 4, votes: 0), .init(zoneId: 5, votes: 0)])
-        case "Waiting":
-            elapsed = 604
-            s.score = HotZoneScore(blue: 438, gold: 412)
-            s.vote = .init(round: 1, team: .gold, closesAtS: 620)
-        case "Gold":
-            s = sample(team: .gold); role = .gold; hot(3)
+            elapsed = 8
+            s.score = HotZoneScore(); s.nextVoteS = 90
+            s.zones = [zone(1, nil, opened: 0, closes: 120), zone(4, nil, opened: 0, closes: 240)]
+            s.zones[1].taking = .gold; s.zones[1].takingS = 3
+        case "Three":
+            config.zonesLive = 3
+            s.zones.append(zone(2, nil, opened: elapsed - 10, closes: elapsed + 230))
+            s.zones[2].battle = .init(meter: 20)
+            s.spots.removeAll { $0.id == 2 }
+        case "Inside": stand(2, 0, owner: .gold)
+        case "Taking": stand(3, 0, owner: .gold, taking: .blue, seconds: 3)
+        case "Holding": stand(3, 0, owner: .blue)
+        case "Battle", "BattleOffline": stand(3, 2, owner: .gold, meter: 24)
+        case "BattleGold": stand(2, 3, owner: .blue, meter: 30)
+        case "BattleLosing": stand(1, 3, owner: .blue, meter: -62)
+        case "BattleAlmost", "Took": stand(3, 2, owner: .gold, meter: 88)
+        case "BattleHeld": stand(3, 2, owner: .blue, meter: 100)
+        case "BattleAlone": stand(3, 0, owner: .gold, meter: 24)
+        case "BattleVote": stand(3, 2, owner: .gold, meter: 24); vote()
+        case "Lost": stand(1, 3, owner: .blue, meter: -92)
+        case "Vote", "VotePicked", "VoteList": vote()
+        case "VoteTied": vote(); s.score = HotZoneScore(blue: 122, gold: 122)
+        case "VoteInside": stand(2, 0, owner: .gold, taking: .blue, seconds: 1); vote()
+        case "Voted": vote(mine: 3); s.vote?.voted = 5
+        case "Waiting": s.score = HotZoneScore(blue: 122, gold: 96); vote(team: .gold)
+        case "New": moved(4, by: .blue)
+        case "NewRandom": moved(4, by: nil)
+        case "NewInside": moved(4, by: .gold); s.me?.zoneId = 4; s.zones[1].blue = 2; s.zones[1].gold = 0
+        case "Moves": vote(2, mine: 3)
         case "Watching":
-            hot(3)
             s.people = (sample().people + sample(team: .gold).people).filter { $0.group != "me" }
             s.me = nil
-            for i in s.zones.indices { s.zones[i].blue = 1; s.zones[i].gold = i % 3 }
-        case "LastMinute": elapsed = 1163; s.score = HotZoneScore(blue: 690, gold: 648)
-        case "Seven":
-            s.zones += [zone(6, "Playground", 10, 150, nil), zone(7, "North stairs", -5, -150, .blue)]
-            hot(6)
-        default: hot(3)
+            for i in s.zones.indices { s.zones[i].blue = 2; s.zones[i].gold = i * 2 }
+        case "LastMinute":
+            elapsed = 1163; s.score = HotZoneScore(blue: 298, gold: 270)
+            s.zones = [zone(1, .blue, opened: 1080, closes: 1200), zone(4, .gold, opened: 960, closes: 1200)]
+            s.nextVoteS = nil
+        default: break
         }
 
         app.showDemoGame(.hotZone, title: title, elapsed: elapsed, role: role, config: config, boundaryM: 230)
         if key == "Watching" { app.mode.common?.organizerView = true; app.myRole = nil }
         app.mode.hotZone = s
         app.live.outOfBounds = key == "Outside"
-        app.mode.offline = key == "Offline"
+        app.mode.offline = key == "Offline" || key == "BattleOffline"
         if key == "Quiet" { app.live.lastReportAt = .now.addingTimeInterval(-75) }
 
-        var next = s
         switch key {
-        case "Took":
-            next.zones[2].owner = .blue; next.zones[2].taking = nil; next.zones[2].takingS = 0
-            next.me?.zonesTaken += 1
-        case "Lost":
-            next.zones[2].owner = .gold; next.zones[2].taking = nil; next.zones[2].takingS = 0
-        case "TurnedHot":
-            next.hot = .init(zoneId: 5, calledBy: .blue, untilS: 800)
-            next.zones[4].hot = true
-        default: return
+        case "Battle", "BattleGold", "BattleLosing", "BattleAlmost", "BattleVote", "BattleHeld": opponents(app)
+        case "Took", "Lost":
+            later(app) {
+                $0.zones[0].owner = key == "Took" ? .blue : .gold
+                $0.zones[0].battle = .init(meter: key == "Took" ? 100 : -100)
+            }
+        case "Moves":
+            let now = elapsed + 2
+            elapsed = now
+            moved(0, by: .blue)
+            let next = s
+            later(app) { $0 = next }
+        default: break
         }
+    }
+
+    private static func later(_ app: AppState, _ change: @escaping (inout HotZoneState) -> Void) {
         Task {
             try? await Task.sleep(for: .seconds(2))
-            app.mode.hotZone = next
+            if var s = app.mode.hotZone { change(&s); app.mode.hotZone = s }
         }
+    }
+
+    // MARK: Playing the other side
+
+    private static var movedAt = 0.0
+
+    /// Stands in for the server: the other team taps about 3 times a second, and the bar moves
+    /// even when you don't.
+    private static func opponents(_ app: AppState) {
+        movedAt = HotZoneBattle.now
+        Task {
+            while app.mode.demo, app.mode.hotZone?.myZone?.battle != nil {
+                try? await Task.sleep(for: .seconds(ModeStore.fastPollSeconds))
+                push(app, mine: 0)
+            }
+        }
+    }
+
+    private static func push(_ app: AppState, mine n: Int) {
+        guard var s = app.mode.hotZone, let team = s.me?.team, let i = s.zones.firstIndex(where: { $0.id == s.me?.zoneId }),
+              let meter = s.zones[i].battle?.meter else { return }
+        let now = HotZoneBattle.now, dt = min(now - movedAt, 4)
+        movedAt = now
+        let counted = min(Double(n), 4 * TapMeter.tapsPerSecond)
+        let next = min(max(meter + TapMeter.sign(team) * (counted - 3 * dt), -TapMeter.end), TapMeter.end)
+        s.zones[i].battle?.meter = next
+        s.me?.taps += Int(counted)
+        if let holder = TapMeter.holder(next) { s.zones[i].owner = holder }
+        app.mode.hotZone = s
+    }
+
+    static func tap(_ app: AppState, zone: Int, _ n: Int) async -> HotZoneTapReply? {
+        if app.mode.offline { return nil }
+        try? await Task.sleep(for: .seconds(0.15))
+        push(app, mine: n)
+        guard let z = app.mode.hotZone?.zone(zone), let meter = z.battle?.meter else { return nil }
+        return .init(meter: meter, counted: n, battle: true, owner: z.owner?.rawValue)
+    }
+
+    static func vote(_ app: AppState, _ id: Int) {
+        guard var v = app.mode.hotZone?.vote else { return }
+        for i in (v.tally ?? []).indices {
+            if v.tally?[i].zoneId == v.myVote { v.tally?[i].votes -= 1 }
+            if v.tally?[i].zoneId == id { v.tally?[i].votes += 1 }
+        }
+        if v.myVote == nil { v.voted = (v.voted ?? 0) + 1 }
+        v.myVote = id
+        app.mode.hotZone?.vote = v
     }
 
     // MARK: Results
@@ -185,15 +272,16 @@ enum HotZoneDemo {
             ("Eli", .gold, 3, 301, 9), ("Dev", .blue, 2, 288, 10), ("Kai", .gold, 1, 140, 11), ("Sam", .gold, 0, 65, 12),
         ]
         var players = rows.map { HotZoneResults.Player(userId: $0.0 == "Jordan" ? me : UUID(), name: $0.0, team: $0.1,
-                                                       zonesTaken: $0.2, zoneTimeS: $0.3, place: $0.4) }
-        var mine = HotZoneResults.Me(team: .blue, zonesTaken: 6, zoneTimeS: 495)
+                                                       zonesTaken: $0.2, zoneTimeS: $0.3, place: $0.4,
+                                                       taps: key == "ResultsOld" ? nil : $0.2 * 57 + Int($0.3) % 90) }
+        var mine = HotZoneResults.Me(team: .blue, zonesTaken: 6, zoneTimeS: 495, taps: key == "ResultsOld" ? nil : 387)
         if key == "ResultsLost" {
             // Further down the list, so the short list has to add you.
             players[2].zonesTaken = 1; players[2].zoneTimeS = 120; players[2].place = 12
             players.append(players.remove(at: 2))
             for i in 2..<players.count - 1 { players[i].place = max(3, players[i].place - 1) }
-            mine = .init(team: .blue, zonesTaken: 0, zoneTimeS: 42)
-            players[players.count - 1].zonesTaken = 0; players[players.count - 1].zoneTimeS = 42
+            mine = .init(team: .blue, zonesTaken: 0, zoneTimeS: 42, taps: 0)
+            players[players.count - 1].zonesTaken = 0; players[players.count - 1].zoneTimeS = 42; players[players.count - 1].taps = 0
         }
         app.mode.hotZoneResults = HotZoneResults(
             winner: score.leader.flatMap { .init(rawValue: $0.rawValue) } ?? .tie, score: score, me: mine, players: players,

@@ -41,19 +41,28 @@ struct HotZoneScore: Codable, Equatable {
 
 /// Hot Zone's own part of mode_state. Every field may be missing (before play the server
 /// holds things back), so a gap never stops the screen from loading.
+///
+/// A "spot" is a place the organizer put on the map. A "zone" is a spot that is live now.
 struct HotZoneState: Codable, Equatable {
     struct Me: Codable, Equatable {
         var team: HotZoneTeam
         var zoneId: Int?
         var zonesTaken = 0
         var zoneTimeS: Double = 0
+        /// Taps that counted in tap battles.
+        var taps = 0
 
         enum CodingKeys: String, CodingKey {
-            case team
+            case team, taps
             case zoneId = "zone_id"
             case zonesTaken = "zones_taken"
             case zoneTimeS = "zone_time_s"
         }
+    }
+
+    /// Both teams are inside. The bar runs from -100 (Gold) to 100 (Blue).
+    struct Battle: Codable, Equatable {
+        var meter: Double = 0
     }
 
     struct Zone: Codable, Equatable, Identifiable {
@@ -63,13 +72,14 @@ struct HotZoneState: Codable, Equatable {
         var lng: Double
         var radiusM: Double
         var owner: HotZoneTeam?
-        /// The team with more players inside right now, on its way to taking it.
+        /// The team that's alone inside, on its way to taking it.
         var taking: HotZoneTeam?
-        /// Seconds they have led for, when the server answered.
+        /// Seconds they have been alone for, when the server answered.
         var takingS: Double = 0
-        /// Both teams have someone inside.
-        var contested = false
-        var hot = false
+        /// Seconds of play when it opened, and when it closes.
+        var openedS: Double?
+        var closesS: Double?
+        var battle: Battle?
         /// Players inside. Only for the zone you stand in, or a watching organizer.
         var blue: Int?
         var gold: Int?
@@ -78,24 +88,27 @@ struct HotZoneState: Codable, Equatable {
 
         func count(_ team: HotZoneTeam) -> Int? { team == .blue ? blue : gold }
 
+        /// The bar is kept for a few seconds after one team leaves, in case a phone's location
+        /// jumped. Taps only count while both are inside.
+        var bothInside: Bool { battle != nil && blue != 0 && gold != 0 }
+
         enum CodingKeys: String, CodingKey {
-            case id, name, lat, lng, owner, taking, contested, hot, blue, gold
+            case id, name, lat, lng, owner, taking, battle, blue, gold
             case radiusM = "radius_m"
             case takingS = "taking_s"
+            case openedS = "opened_s"
+            case closesS = "closes_s"
         }
     }
 
-    struct Hot: Codable, Equatable {
-        var zoneId: Int
-        var calledBy: HotZoneTeam?
-        /// Seconds of play when it cools down.
-        var untilS: Double
+    /// Somewhere a zone can open, but not live now.
+    struct Spot: Codable, Equatable, Identifiable {
+        let id: Int
+        var name: String
+        var lat: Double
+        var lng: Double
 
-        enum CodingKeys: String, CodingKey {
-            case zoneId = "zone_id"
-            case calledBy = "called_by"
-            case untilS = "until_s"
-        }
+        var coordinate: CLLocationCoordinate2D { .init(latitude: lat, longitude: lng) }
     }
 
     struct Tally: Codable, Equatable {
@@ -104,20 +117,42 @@ struct HotZoneState: Codable, Equatable {
         enum CodingKeys: String, CodingKey { case votes; case zoneId = "zone_id" }
     }
 
+    /// The team behind picks where the next zone opens.
     struct Vote: Codable, Equatable {
         var round: Int
         var team: HotZoneTeam
+        /// The zone that closes when the vote does.
+        var closingZoneId: Int?
         var closesAtS: Double
-        /// Both only come to the voting team.
-        var myVote: Int?
+        /// The rest only comes to the voting team.
         var tally: [Tally]?
+        var voted: Int?
+        var voters: Int?
+        var myVote: Int?
 
         func votes(for zone: Int) -> Int { tally?.first { $0.zoneId == zone }?.votes ?? 0 }
 
         enum CodingKeys: String, CodingKey {
-            case round, team, tally
+            case round, team, tally, voted, voters
+            case closingZoneId = "closing_zone_id"
             case closesAtS = "closes_at_s"
             case myVote = "my_vote"
+        }
+    }
+
+    /// The newest zone. Not sent for the ones that opened at the start.
+    struct Opened: Codable, Equatable {
+        var zoneId: Int
+        /// nil when nobody voted.
+        var calledBy: HotZoneTeam?
+        var openedS: Double
+        var closedZoneId: Int?
+
+        enum CodingKeys: String, CodingKey {
+            case zoneId = "zone_id"
+            case calledBy = "called_by"
+            case openedS = "opened_s"
+            case closedZoneId = "closed_zone_id"
         }
     }
 
@@ -146,42 +181,71 @@ struct HotZoneState: Codable, Equatable {
     var score = HotZoneScore()
     /// Players per team.
     var teams = HotZoneScore()
+    /// Live now.
     var zones: [Zone] = []
-    var hot: Hot?
-    var nextVoteS: Double?
+    var spots: [Spot] = []
     var vote: Vote?
+    var nextVoteS: Double?
+    var lastOpened: Opened?
+    /// Seconds a team has to be alone in a zone to take it.
+    var takeS: Double?
     var people: [Person] = []
 
     enum CodingKeys: String, CodingKey {
-        case me, score, teams, zones, hot, vote, people
+        case me, score, teams, zones, spots, vote, people
         case nextVoteS = "next_vote_s"
+        case lastOpened = "last_opened"
+        case takeS = "take_s"
     }
 
     func zone(_ id: Int?) -> Zone? { id.flatMap { id in zones.first { $0.id == id } } }
+    func spot(_ id: Int?) -> Spot? { id.flatMap { id in spots.first { $0.id == id } } }
+    /// Live or not.
+    func name(_ id: Int?) -> String? { zone(id)?.name ?? spot(id)?.name }
     /// The zone you're standing in.
     var myZone: Zone? { zone(me?.zoneId) }
+
+    /// The open vote, if it's your team's to make.
+    var myTeamsVote: Vote? { vote.flatMap { $0.team == me?.team ? $0 : nil } }
+
+    /// How long a new zone is news.
+    static let newZoneS = 20.0
+
+    /// The zone that just opened, while it's still news.
+    func newZone(at elapsed: Double) -> (zone: Zone, opened: Opened)? {
+        guard let o = lastOpened, elapsed < o.openedS + Self.newZoneS, let z = zone(o.zoneId) else { return nil }
+        return (z, o)
+    }
 
     // Between updates the phone counts on by itself, so anything past its time is ignored
     // until the server catches up.
 
-    func hot(at elapsed: Double) -> Hot? { hot.flatMap { $0.untilS > elapsed ? $0 : nil } }
-    func isHot(_ zone: Zone, at elapsed: Double) -> Bool { hot(at: elapsed)?.zoneId == zone.id }
-
     /// When something is due to change by itself, in seconds of play, so the phone can ask
     /// right then instead of up to 3 s late.
     func nextChange(after elapsed: Double, takeS: Double, updatedAt: Double) -> Double? {
-        let takes = zones.filter { $0.taking != nil }.map { updatedAt + takeS - $0.takingS }
-        return ([hot?.untilS, vote?.closesAtS, nextVoteS].compactMap { $0 } + takes).filter { $0 > elapsed }.min()
+        let takes = zones.filter { $0.taking != nil && $0.taking != $0.owner }.map { updatedAt + takeS - $0.takingS }
+        return ([vote?.closesAtS, nextVoteS].compactMap { $0 } + zones.compactMap(\.closesS) + takes).filter { $0 > elapsed }.min()
     }
+}
+
+extension KeyedDecodingContainer {
+    /// Missing, null or something unreadable all give the fallback.
+    fileprivate func read<T: Decodable>(_ key: Key, or fallback: T) -> T { ((try? decodeIfPresent(T.self, forKey: key)) ?? nil) ?? fallback }
+    fileprivate func read<T: Decodable>(_ key: Key) -> T? { (try? decodeIfPresent(T.self, forKey: key)) ?? nil }
 }
 
 extension HotZoneState.Me {
     init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
-        self.init(team: try c.decode(HotZoneTeam.self, forKey: .team),
-                  zoneId: try c.decodeIfPresent(Int.self, forKey: .zoneId),
-                  zonesTaken: try c.decodeIfPresent(Int.self, forKey: .zonesTaken) ?? 0,
-                  zoneTimeS: try c.decodeIfPresent(Double.self, forKey: .zoneTimeS) ?? 0)
+        self.init(team: try c.decode(HotZoneTeam.self, forKey: .team), zoneId: c.read(.zoneId),
+                  zonesTaken: c.read(.zonesTaken, or: 0), zoneTimeS: c.read(.zoneTimeS, or: 0), taps: c.read(.taps, or: 0))
+    }
+}
+
+extension HotZoneState.Battle {
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        self.init(meter: c.read(.meter, or: 0))
     }
 }
 
@@ -192,14 +256,10 @@ extension HotZoneState.Zone {
                   name: try c.decode(String.self, forKey: .name),
                   lat: try c.decode(Double.self, forKey: .lat),
                   lng: try c.decode(Double.self, forKey: .lng),
-                  radiusM: try c.decode(Double.self, forKey: .radiusM),
-                  owner: try c.decodeIfPresent(HotZoneTeam.self, forKey: .owner),
-                  taking: try c.decodeIfPresent(HotZoneTeam.self, forKey: .taking),
-                  takingS: try c.decodeIfPresent(Double.self, forKey: .takingS) ?? 0,
-                  contested: try c.decodeIfPresent(Bool.self, forKey: .contested) ?? false,
-                  hot: try c.decodeIfPresent(Bool.self, forKey: .hot) ?? false,
-                  blue: try c.decodeIfPresent(Int.self, forKey: .blue),
-                  gold: try c.decodeIfPresent(Int.self, forKey: .gold))
+                  radiusM: c.read(.radiusM, or: 20),
+                  owner: c.read(.owner), taking: c.read(.taking), takingS: c.read(.takingS, or: 0),
+                  openedS: c.read(.openedS), closesS: c.read(.closesS), battle: c.read(.battle),
+                  blue: c.read(.blue), gold: c.read(.gold))
     }
 }
 
@@ -221,11 +281,10 @@ extension HotZoneState {
         let c = try decoder.container(keyedBy: CodingKeys.self)
         self.init(me: try c.decodeIfPresent(Me.self, forKey: .me),
                   score: try c.decodeIfPresent(HotZoneScore.self, forKey: .score) ?? HotZoneScore(),
-                  teams: try c.decodeIfPresent(HotZoneScore.self, forKey: .teams) ?? HotZoneScore(),
+                  teams: c.read(.teams, or: HotZoneScore()),
                   zones: try c.decodeIfPresent([Zone].self, forKey: .zones) ?? [],
-                  hot: try c.decodeIfPresent(Hot.self, forKey: .hot),
-                  nextVoteS: try c.decodeIfPresent(Double.self, forKey: .nextVoteS),
-                  vote: try c.decodeIfPresent(Vote.self, forKey: .vote),
+                  spots: c.read(.spots, or: []),
+                  vote: c.read(.vote), nextVoteS: c.read(.nextVoteS), lastOpened: c.read(.lastOpened), takeS: c.read(.takeS),
                   people: try c.decodeIfPresent([Person].self, forKey: .people) ?? [])
     }
 }
@@ -241,9 +300,11 @@ struct HotZoneResults: Codable, Equatable {
         var team: HotZoneTeam
         var zonesTaken: Int
         var zoneTimeS: Double
+        /// nil for games from before there were tap battles.
+        var taps: Int?
 
         enum CodingKeys: String, CodingKey {
-            case team
+            case team, taps
             case zonesTaken = "zones_taken"
             case zoneTimeS = "zone_time_s"
         }
@@ -256,17 +317,19 @@ struct HotZoneResults: Codable, Equatable {
         var zonesTaken: Int
         var zoneTimeS: Double
         var place: Int
+        var taps: Int?
 
         var id: UUID { userId }
 
         enum CodingKeys: String, CodingKey {
-            case name, team, place
+            case name, team, place, taps
             case userId = "user_id"
             case zonesTaken = "zones_taken"
             case zoneTimeS = "zone_time_s"
         }
     }
 
+    /// A zone a team called.
     struct HotCall: Codable, Equatable {
         var zone: String
         var calledBy: HotZoneTeam?
@@ -303,6 +366,9 @@ struct HotZoneResults: Codable, Equatable {
         guard let mine = players.first(where: { $0.userId == user }), !top.contains(mine) else { return top }
         return top + [mine]
     }
+
+    /// Whoever tapped the most, if anyone did.
+    var mostTaps: Player? { players.filter { ($0.taps ?? 0) > 0 }.max { $0.taps ?? 0 < $1.taps ?? 0 } }
 
     /// Only your own result: no other names, no places on a map.
     func shareText(title: String, stopped: Bool) -> String {

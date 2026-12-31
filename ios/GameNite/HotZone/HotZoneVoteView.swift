@@ -1,37 +1,111 @@
 import SwiftUI
 
-/// The team that's behind picks the next hot zone. Covers the map until you vote or go back.
+/// The vote inside the panel: tap a spot on the map, then the button. The live map stays in view.
+struct HotZoneVotePanel: View {
+    let state: HotZoneState
+    let vote: HotZoneState.Vote
+    let picked: Int?
+    /// "260 ft west", for the picked spot.
+    let way: String?
+    /// What's happening where you stand, if you're in a zone.
+    let standing: String?
+    let busy: Bool
+    let list: () -> Void
+    let send: () -> Void
+
+    @Environment(AppState.self) private var app
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            ViewThatFits(in: .horizontal) {
+                HStack { caption; Spacer(minLength: 10); turnout }
+                VStack(alignment: .leading, spacing: 2) { caption; turnout }
+            }
+            Text("Tap where the next zone goes").font(.display(20, .bold, relativeTo: .title1))
+                .fixedSize(horizontal: false, vertical: true)
+                .accessibilityAddTraits(.isHeader)
+            if let spot = state.spot(picked) {
+                ViewThatFits(in: .horizontal) {
+                    HStack { name(spot); Spacer(minLength: 10); distance }
+                    VStack(alignment: .leading, spacing: 2) { name(spot); distance }
+                }
+            }
+            Text(standing ?? HotZoneVoteCopy.secret(vote.team)).font(.gn(.subheadline)).foregroundStyle(Theme.muted)
+                .fixedSize(horizontal: false, vertical: true)
+            HStack(spacing: 10) {
+                Button(action: list) { Label("List", systemImage: "list.bullet") }
+                    .buttonStyle(.secondaryCompact)
+                    .accessibilityLabel("Pick from a list")
+                HotZoneVoteButton(state: state, vote: vote, picked: picked, busy: busy, send: send)
+            }
+        }
+    }
+
+    private var caption: some View {
+        Text(HotZoneVoteCopy.caption(state.score, team: vote.team)).font(.gn(.caption, .bold)).foregroundStyle(vote.team.tint)
+    }
+
+    @ViewBuilder private var turnout: some View {
+        if let t = HotZoneVoteCopy.turnout(vote) { Text(t).font(.gn(.caption, .bold)).foregroundStyle(Theme.muted) }
+    }
+
+    private func name(_ spot: HotZoneState.Spot) -> some View {
+        Text("\(spot.name) · \(HotZoneStatus.Words.votes(vote.votes(for: spot.id)))").font(.gn(.callout, .semibold))
+    }
+
+    @ViewBuilder private var distance: some View {
+        if let way { Text("\(way) of you").font(.gn(.subheadline)).foregroundStyle(Theme.muted) }
+    }
+}
+
+/// "Vote for Bridge". The same button on the map and in the list.
+struct HotZoneVoteButton: View {
+    let state: HotZoneState
+    let vote: HotZoneState.Vote
+    let picked: Int?
+    let busy: Bool
+    let send: () -> Void
+    @Environment(AppState.self) private var app
+
+    var body: some View {
+        TimelineView(.periodic(from: .now, by: 0.5)) { ctx in
+            if vote.closesAtS <= app.mode.elapsed(at: ctx.date) {
+                idle("Counting votes")
+            } else if let spot = state.spot(picked) {
+                Button(busy ? "Sending…" : "Vote for \(spot.name)", action: send)
+                    .buttonStyle(.cta)
+                    .disabled(busy)
+            } else {
+                idle("Pick a spot")
+            }
+        }
+    }
+
+    private func idle(_ text: String) -> some View {
+        Text(text).font(.gn(.callout, .semibold)).foregroundStyle(Theme.muted)
+            .frame(maxWidth: .infinity, minHeight: 48)
+            .overlay(RoundedRectangle(cornerRadius: 12, style: .continuous).strokeBorder(Theme.line, lineWidth: 1))
+    }
+}
+
+/// The same vote as a list, over the map. Opens by itself with VoiceOver and at the largest text
+/// sizes, where picking on a map is hard.
 struct HotZoneVoteView: View {
     let game: Game
     let state: HotZoneState
     let vote: HotZoneState.Vote
+    @Binding var picked: Int?
+    /// "260 ft west", by spot.
+    let way: (HotZoneState.Spot) -> String?
+    let send: () -> Void
     let close: () -> Void
 
     @Environment(AppState.self) private var app
     @Environment(\.dynamicTypeSize) private var typeSize
-    @State private var picked: Int?
 
-    /// With 20 seconds to vote, the zones matter more than the explanation at the largest text sizes.
+    /// With 30 seconds to vote, the spots matter more than the explanation at the largest text sizes.
     private var brief: Bool { typeSize.isAccessibilitySize }
-
-    private var choice: Int? { picked ?? vote.myVote }
     private var team: HotZoneTeam { vote.team }
-
-    static func title(_ score: HotZoneScore, team: HotZoneTeam) -> String {
-        score.leader == team.other ? "You're behind. Call the hot zone" : "Call the hot zone"
-    }
-
-    static func detail(_ score: HotZoneScore, team: HotZoneTeam, multiplier: Int, hotSeconds: Double) -> String {
-        let gap = score[team.other] - score[team]
-        let where_ = gap > 0 ? "\(team.name) is down \(gap)." : gap == 0 ? "The score is tied." : "\(team.name) is up \(-gap)."
-        return "\(where_) Pick one zone to score \(HotZoneStatus.Words.score(multiplier)) for \(HotZoneStatus.Words.length(hotSeconds))."
-    }
-
-    /// "Yours · 5 votes", "Gold's · 1 vote", "Open · no votes"
-    static func rowNote(_ zone: HotZoneState.Zone, team: HotZoneTeam, votes: Int) -> String {
-        let owner = zone.owner.map { $0 == team ? "Yours" : "\($0.name)'s" } ?? "Open"
-        return "\(owner) · \(votes == 0 ? "no votes" : votes == 1 ? "1 vote" : "\(votes) votes")"
-    }
 
     var body: some View {
         VStack(spacing: 12) {
@@ -46,42 +120,42 @@ struct HotZoneVoteView: View {
             }
             ScrollView {
                 VStack(alignment: .leading, spacing: 12) {
-                    Text(brief ? "Call the hot zone" : Self.title(state.score, team: team)).font(.display(28, .bold, relativeTo: .largeTitle))
-                        .accessibilityAddTraits(.isHeader)
                     if !brief {
-                        Text(Self.detail(state.score, team: team, multiplier: game.config.multiplier,
-                                         hotSeconds: HotZoneStatus.hotSeconds(duration: app.mode.common?.durationS ?? Double(game.config.durationMin * 60),
-                                                                              calledAt: vote.closesAtS)))
-                            .font(.gn(.subheadline)).foregroundStyle(Theme.muted)
+                        Text(HotZoneVoteCopy.caption(state.score, team: team)).font(.gn(.caption, .bold)).foregroundStyle(team.tint)
                     }
-                    ForEach(state.zones) { row($0) }
-                    Text("Most votes wins. Everyone sees the pick, including \(team.other.name).")
+                    Text(brief ? "Pick the next zone" : "Pick where the next zone goes").font(.display(brief ? 22 : 28, .bold, relativeTo: .largeTitle))
+                        .fixedSize(horizontal: false, vertical: true)
+                        .accessibilityAddTraits(.isHeader)
+                    ForEach(state.spots) { row($0) }
+                    Text("Most votes wins. " + HotZoneVoteCopy.secret(team))
                         .font(.gn(.footnote)).foregroundStyle(Theme.muted)
                 }
                 .padding(.bottom, 8)
             }
             .scrollBounceBehavior(.basedOnSize)
             timer
-            button
+            HotZoneVoteButton(state: state, vote: vote, picked: picked, busy: app.mode.busy, send: send)
         }
         .padding(.horizontal, 20)
         .padding(.top, 4)
         .padding(.bottom, 12)
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .background(Theme.bg)
-        .sensoryFeedback(.selection, trigger: picked)
-        #if DEBUG
-        .onAppear { if ProcessInfo.processInfo.arguments.contains("-demoHotZoneVotePicked") { picked = 3 } }
-        #endif
         .accessibilityAddTraits(.isModal)
     }
 
-    private func row(_ zone: HotZoneState.Zone) -> some View {
-        let on = choice == zone.id
-        return Button { picked = zone.id } label: {
+    /// "3 votes · 260 ft west"
+    static func rowNote(votes: Int, way: String?) -> String {
+        [HotZoneStatus.Words.votes(votes), way].compactMap { $0 }.joined(separator: " · ")
+    }
+
+    private func row(_ spot: HotZoneState.Spot) -> some View {
+        let on = picked == spot.id
+        let note = Self.rowNote(votes: vote.votes(for: spot.id), way: way(spot))
+        return Button { picked = spot.id } label: {
             ViewThatFits(in: .horizontal) {
-                HStack { name(zone, on); Spacer(minLength: 12); note(zone) }
-                VStack(alignment: .leading, spacing: 4) { name(zone, on); note(zone) }
+                HStack { name(spot, on); Spacer(minLength: 12); noteText(note) }
+                VStack(alignment: .leading, spacing: 4) { name(spot, on); noteText(note) }
                     .frame(maxWidth: .infinity, alignment: .leading)
             }
             .padding(.horizontal, 16).padding(.vertical, 10)
@@ -92,65 +166,33 @@ struct HotZoneVoteView: View {
         }
         .buttonStyle(.plain)
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel(zone.name)
-        .accessibilityValue(Self.rowNote(zone, team: team, votes: vote.votes(for: zone.id)))
+        .accessibilityLabel(spot.name)
+        .accessibilityValue(note + (vote.myVote == spot.id ? ", your vote" : ""))
         .accessibilityAddTraits(on ? [.isButton, .isSelected] : .isButton)
     }
 
-    private func name(_ zone: HotZoneState.Zone, _ on: Bool) -> some View {
+    private func name(_ spot: HotZoneState.Spot, _ on: Bool) -> some View {
         HStack(spacing: 10) {
             Image(systemName: on ? "checkmark.circle.fill" : "circle").foregroundStyle(on ? team.tint : Theme.muted)
-            Text(zone.name).font(.gn(.body, .bold)).lineLimit(1)
+            Text(spot.name).font(.gn(.body, .bold)).lineLimit(1)
         }
     }
 
-    private func note(_ zone: HotZoneState.Zone) -> some View {
-        Text(Self.rowNote(zone, team: team, votes: vote.votes(for: zone.id)))
-            .font(.gn(.subheadline, .semibold)).foregroundStyle(Theme.muted).lineLimit(1)
+    private func noteText(_ note: String) -> some View {
+        Text(note).font(.gn(.subheadline, .semibold)).foregroundStyle(Theme.muted)
     }
 
     private var timer: some View {
         TimelineView(.periodic(from: .now, by: 0.5)) { ctx in
             let left = vote.closesAtS - app.mode.elapsed(at: ctx.date)
             HStack {
-                Text(left > 0 ? (brief ? "Time left" : "Voting closes in") : "Counting votes").font(.gn(.subheadline, .semibold))
+                Text(brief ? "Time left" : state.name(vote.closingZoneId).map { "\($0) closes in" } ?? "Voting closes in")
+                    .font(.gn(.subheadline, .semibold))
                 Spacer()
-                if left > 0 {
-                    Text(PhaseHeader.clock(left)).font(.display(22, .heavy, relativeTo: .title1).monospacedDigit())
-                        .foregroundStyle(left <= 5 ? Theme.crit : team.tint)
-                }
+                Text(PhaseHeader.clock(left)).font(.display(22, .heavy, relativeTo: .title1).monospacedDigit())
+                    .foregroundStyle(left <= 10 ? Theme.crit : team.tint)
             }
             .accessibilityElement(children: .combine)
         }
-    }
-
-    @ViewBuilder
-    private var button: some View {
-        let zone = state.zone(choice)
-        if let zone, vote.myVote == zone.id {
-            Button("You voted for \(zone.name). Back to the map", action: close).buttonStyle(.secondary)
-        } else if zone == nil {
-            Text("Pick a zone").font(.gn(.callout, .semibold)).foregroundStyle(Theme.muted)
-                .frame(maxWidth: .infinity, minHeight: 50)
-                .overlay(RoundedRectangle(cornerRadius: 12, style: .continuous).strokeBorder(Theme.line, lineWidth: 1))
-        } else {
-            Button(app.mode.busy ? "Sending…" : "Call \(zone?.name ?? "")") {
-                Task { await send() }
-            }
-            .buttonStyle(.cta)
-            .disabled(app.mode.busy)
-        }
-    }
-
-    private struct Params: Encodable, Sendable { let gid: UUID; let zone_id: Int }
-
-    private func send() async {
-        guard let choice else { return }
-        // On a failure the app's alert says why, and the vote stays open to try again.
-        guard await app.mode.call("hot_zone_vote", params: Params(gid: game.id, zone_id: choice)) else { return }
-        #if DEBUG
-        if app.mode.demo { app.mode.hotZone?.vote?.myVote = choice }
-        #endif
-        close()
     }
 }

@@ -73,16 +73,17 @@ struct HotZoneTakeBar: View {
     }
 }
 
-/// A zone's name and who has it, just below its circle on the map.
+/// A live zone's name, who has it and its clock, just below its circle on the map.
 struct HotZoneLabel: View {
     let zone: HotZoneState.Zone
-    let hot: Bool
+    /// "1:48", or nil when it stays open to the end.
+    var clock: String?
     /// 0…1 while someone is taking it.
     var progress: Double?
 
     var status: String {
-        if let t = zone.taking { return "\(t.name) taking" }
-        if zone.contested { return "\(zone.owner?.name ?? "Open") · both here" }
+        if zone.bothInside { return "Both teams" }
+        if let t = zone.taking, t != zone.owner { return "\(t.name) taking" }
         return zone.owner?.name ?? "Open"
     }
 
@@ -92,7 +93,7 @@ struct HotZoneLabel: View {
         return Font(GNType.uiFont(.text, size: min(scaled, size * 1.4), weight: .heavy))
     }
 
-    private var tint: Color { (zone.taking ?? zone.owner)?.tint ?? Theme.ink }
+    private var tint: Color { zone.bothInside ? .white : (zone.taking ?? zone.owner)?.tint ?? Theme.ink }
 
     var body: some View {
         VStack(spacing: 0) {
@@ -103,7 +104,7 @@ struct HotZoneLabel: View {
                         .overlay(Circle().trim(from: 0, to: progress).stroke(tint, lineWidth: 2.5).rotationEffect(.degrees(-90)))
                         .frame(width: 10, height: 10)
                 }
-                Text(status).font(Self.font(11)).foregroundStyle(tint)
+                Text(status + (clock.map { " · \($0)" } ?? "")).font(Self.font(11).monospacedDigit()).foregroundStyle(tint)
             }
         }
         .fixedSize()
@@ -111,7 +112,96 @@ struct HotZoneLabel: View {
         .background(Theme.bg.opacity(0.78), in: RoundedRectangle(cornerRadius: 8, style: .continuous))
         .padding(.top, 3)
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel("\(zone.name), \(status)\(hot ? ", hot zone" : "")")
+        .accessibilityLabel("\(zone.name), \(status)\(clock.map { ", closes in \($0)" } ?? "")")
+    }
+}
+
+/// A spot your team can pick, during its vote.
+struct HotZoneSpotButton: View {
+    let spot: HotZoneState.Spot
+    let votes: Int
+    let picked: Bool
+    /// The one you voted for.
+    let voted: Bool
+    let team: HotZoneTeam
+    let action: () -> Void
+
+    var body: some View {
+        Button(action: action) {
+            VStack(spacing: 2) {
+                ZStack {
+                    Circle().fill(picked ? team.tint.opacity(0.9) : Theme.bg.opacity(0.7))
+                    Circle().strokeBorder(picked ? .white : Theme.ink, style: StrokeStyle(lineWidth: picked ? 3 : 2, dash: picked ? [] : [5, 4]))
+                    if voted {
+                        Image(systemName: "checkmark").font(.system(size: 17, weight: .heavy))
+                    } else if votes > 0 {
+                        Text("\(votes)").font(Font(GNType.uiFont(.display, size: 18, weight: .heavy)))
+                    } else {
+                        Image(systemName: "plus").font(.system(size: 15, weight: .bold))
+                    }
+                }
+                .foregroundStyle(picked ? Theme.ctaInk : Theme.ink)
+                .frame(width: 48, height: 48)
+                Text(spot.name).font(HotZoneLabel.font(12)).foregroundStyle(.white)
+                    .fixedSize()
+                    .padding(.horizontal, 6).padding(.vertical, 2)
+                    .background(Theme.bg.opacity(0.78), in: RoundedRectangle(cornerRadius: 7, style: .continuous))
+            }
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel("\(spot.name), \(HotZoneStatus.Words.votes(votes))\(voted ? ", your vote" : "")")
+        .accessibilityAddTraits(picked ? [.isButton, .isSelected] : .isButton)
+    }
+}
+
+/// The capsule at the top while a zone's own clock matters more than the game's.
+struct HotZoneClosingHeader: View {
+    let team: HotZoneTeam
+    let zone: String
+    let closesS: Double
+    @Environment(AppState.self) private var app
+
+    var body: some View {
+        TimelineView(.periodic(from: .now, by: 0.5)) { ctx in
+            let left = closesS - app.mode.elapsed(at: ctx.date)
+            ViewThatFits(in: .horizontal) {
+                row(left, named: true)
+                row(left, named: false)
+                row(left, named: false).minimumScaleFactor(0.5)
+            }
+            .lineLimit(1)
+            .padding(.horizontal, 14).padding(.vertical, 10)
+            .background(.ultraThinMaterial, in: Capsule())
+            .overlay(Capsule().strokeBorder(Theme.line, lineWidth: 1))
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel("\(team.name) team. \(zone) closes in \(PhaseHeader.clock(left))")
+        }
+    }
+
+    private func row(_ left: Double, named: Bool) -> some View {
+        HStack(spacing: 10) {
+            Pill(text: named ? "\(team.name) team" : team.name, tint: team.tint, filled: true)
+            Text(left <= 0 ? "\(zone) is closing" : named ? "\(zone) closes in" : zone).font(.gn(.subheadline, .semibold))
+            Spacer(minLength: 0)
+            Text(PhaseHeader.clock(left)).font(.display(22, .heavy).monospacedDigit())
+                .foregroundStyle(left <= 10 ? Theme.crit : Theme.neon)
+        }
+    }
+}
+
+/// Points the way, turning with the phone's compass when there is one.
+struct HotZoneWayArrow: View {
+    let bearing: Double
+    @Environment(AppState.self) private var app
+
+    var body: some View {
+        Image(systemName: "location.north.fill")
+            .font(.system(size: 18, weight: .bold))
+            .rotationEffect(.degrees(PingMath.rotation(bearing: bearing, heading: app.location.heading)))
+            .foregroundStyle(.white)
+            .accessibilityHidden(true)
     }
 }
 
@@ -140,12 +230,12 @@ struct HotZoneMomentBanner: View {
         switch moment.kind {
         case .took: "flag.fill"
         case .lost: "flag.slash.fill"
-        case .hot: "flame.fill"
+        case .opened: "mappin.and.ellipse"
         }
     }
 
     var body: some View {
-        let tint = moment.kind == .hot ? Color.white : moment.team?.tint ?? Theme.neon
+        let tint = moment.kind == .opened ? Color.white : moment.team?.tint ?? Theme.neon
         Label(moment.text, systemImage: icon)
             .font(.gn(.headline))
             .foregroundStyle(tint)
