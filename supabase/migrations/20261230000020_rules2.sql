@@ -91,6 +91,30 @@ end $$;
 update public.games set config = public.mode_config(mode, config), config_version = config_version + 1
  where mode in ('curfew','hot_zone') and status in ('DRAFT','LOBBY');
 
+-- People already in those games joined with an app that can't play the new rules. They keep
+-- their place, but the game can't start until they've updated and joined again.
+alter table public.game_players add column needs_update boolean not null default false;
+update public.game_players p set needs_update = true from public.games g
+ where g.id = p.game_id and p.status = 'joined' and g.mode in ('curfew','hot_zone') and g.status in ('DRAFT','LOBBY');
+
+-- Called as Curfew and Hot Zone start.
+create function public.require_updated_players(gid uuid) returns void
+language plpgsql stable security definer set search_path = '' as $$
+declare
+  names text[];
+  n int;
+begin
+  select array_agg(coalesce(pr.display_name, 'Player') order by pr.display_name, pr.id) into names
+    from public.game_players p join public.profiles pr on pr.id = p.user_id
+   where p.game_id = gid and p.status = 'joined' and p.needs_update;
+  n := coalesce(cardinality(names), 0);
+  if n = 0 then return; end if;
+  raise exception '% joined before the rules changed. Ask them to update Game Nite, leave this game and join it again.',
+    case when n = 1 then names[1] when n = 2 then names[1] || ' and ' || names[2]
+         when n = 3 then names[1] || ', ' || names[2] || ' and ' || names[3]
+         else names[1] || ', ' || names[2] || ' and ' || n - 2 || ' others' end using errcode = 'P0001';
+end $$;
+
 -- ---------- joining, creating and switching ----------
 create or replace function public.join_game(code text, app_modes text[] default null) returns uuid
 language plpgsql security definer set search_path = '' as $$
@@ -129,7 +153,7 @@ begin
     new_role := coalesce(new_role, public.smaller_team(g.id, uid));
   end if;
   insert into public.game_players(game_id, user_id) values (g.id, uid)
-    on conflict (game_id, user_id) do update set status = 'joined', ready = false, joined_at = now();
+    on conflict (game_id, user_id) do update set status = 'joined', ready = false, joined_at = now(), needs_update = false;
   insert into public.game_roles(game_id, user_id, role) values (g.id, uid, new_role)
     on conflict (game_id, user_id) do update set role = excluded.role;
   return g.id;
@@ -211,4 +235,4 @@ end $$;
 
 -- ---------- privileges ----------
 -- Replaced functions keep the privileges they had.
-revoke execute on function public.require_rules2(text, jsonb) from public, anon, authenticated;
+revoke execute on function public.require_rules2(text, jsonb), public.require_updated_players(uuid) from public, anon, authenticated;

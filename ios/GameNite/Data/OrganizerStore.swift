@@ -281,13 +281,13 @@ final class OrganizerStore {
     }
 
     /// Who this organizer may undo a tag for. Watching, that's everyone who was tagged. Playing,
-    /// it's only people their own game screen already shows as tagged: offering it for everyone
-    /// would let them test who has been caught.
+    /// it's only people the server lists for them: offering it for everyone would let a runner test
+    /// who has been caught.
     func canUndoTag(_ player: UUID, playing: Bool, knownHunters: Set<UUID>) -> Bool {
         guard let g = selected, g.mode == .curfew, g.status == .active else { return false }
         if g.config.hasJail {
             // Hunters never change here, so only people in jail were tagged.
-            return playing ? live?.curfew?.jailed.contains { $0.userId == player } == true : roles[player] == .jailed
+            return playing ? live?.curfew?.canUndo(player) == true : roles[player] == .jailed
         }
         return playing ? knownHunters.contains(player) : roles[player] == .hunter
     }

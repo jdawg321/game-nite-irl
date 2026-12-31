@@ -109,6 +109,26 @@ select t.ok('a Curfew lobby keeps what still applies', t.config('curfew lobby') 
 select t.ok('a Hot Zone draft: at least 5 spots, no multiplier', t.config('zones draft') = public.mode_default_config('hot_zone')
   || '{"minPlayers":2,"zones":5,"takeS":20,"zoneRadiusM":25,"durationMin":15}');
 select t.ok('people who had joined are still in', (select count(*) = 4 from public.game_players where game_id = t.id('curfew lobby') and status = 'joined'));
+
+-- They joined with build 8, so the game can't start until they've updated and joined again.
+create function t.start_error(name text) returns text language plpgsql as $$
+begin perform t.as_user(1); perform public.start_game(t.id(name)); return null; exception when others then return sqlerrm; end $$;
+create function t.join_again(name text, n int, modes text[]) returns text language plpgsql as $$
+begin perform t.as_user(n); perform public.leave_game(t.id(name)); perform public.join_game((select join_code from public.games where id = t.id(name)), modes); return null;
+exception when others then return sqlerrm; end $$;
+select t.ok('only people in games that haven''t started are marked', (select count(*) = 6 and bool_and(game_id in (t.id('curfew lobby'), t.id('zones draft'))) from public.game_players where needs_update));
+select t.ok('Curfew won''t start with build 8 players in it', t.start_error('curfew lobby') = 'Player 2, Player 3 and 2 others joined before the rules changed. Ask them to update Game Nite, leave this game and join it again.');
+select t.ok('joining again on build 8 doesn''t help', t.join_again('curfew lobby', 2, array['sardines','curfew','hot_zone']) = 'Update Game Nite to play this one'
+  and (select needs_update from public.game_players where game_id = t.id('curfew lobby') and user_id = t.u(2)));
+select t.ok('on the new build it does', (select bool_and(t.join_again('curfew lobby', n, array['sardines','curfew2','hot_zone2']) is null) from generate_series(2, 4) n)
+  and t.start_error('curfew lobby') like 'Player 5 joined before%');
+select t.as_user(5), public.leave_game(t.id('curfew lobby'));
+select t.ok('someone who left doesn''t hold it up', t.start_error('curfew lobby') is null);
+select t.ok('and it starts', (select status = 'PREPARING' from public.games where id = t.id('curfew lobby')));
+select t.as_user(1), public.set_zones(t.id('zones draft'), '[{"name":"Bridge","lat":40.2338,"lng":-111.6585},{"name":"Oak","lat":40.2347,"lng":-111.6585},{"name":"Pond","lat":40.2329,"lng":-111.6585},{"name":"Slide","lat":40.2338,"lng":-111.6573},{"name":"Court","lat":40.2338,"lng":-111.6597}]');
+select t.as_user(1), public.open_lobby(t.id('zones draft'));
+select t.ok('Hot Zone won''t start either', t.start_error('zones draft') like 'Player 2 and Player 3 joined before%');
+select t.ok('until they join again', (select bool_and(t.join_again('zones draft', n, array['hot_zone2']) is null) from generate_series(2, 3) n) and t.start_error('zones draft') is null);
 `;
 
 /** db has migrations up to 18. apply(version) runs one migration file or throws. */

@@ -135,6 +135,7 @@ declare
   to_jail double precision;
   turn double precision;
 begin
+  perform public.require_updated_players(gid);
   select * into g from public.games where id = gid;
   want := least((g.config->>'hunters')::int, n - 1);
   method := g.config->>'method';
@@ -658,7 +659,11 @@ begin
         join public.game_roles r on r.game_id = p.game_id and r.user_id = p.user_id
         join public.profiles pr on pr.id = p.user_id
        where p.game_id = gid and p.status = 'joined' and (r.role = 'runner' or not playing)
-         and not exists(select 1 from public.player_positions pp where pp.game_id = gid and pp.user_id = p.user_id)) else '[]'::jsonb end);
+         and not exists(select 1 from public.player_positions pp where pp.game_id = gid and pp.user_id = p.user_id)) else '[]'::jsonb end)
+    -- An organizer who hunts can still take back a mistaken tag. In a game without a jail they'd
+    -- see the same people as hunters. Other hunters never get this.
+    || case when jail and my_role = 'hunter' and g.organizer_id = uid then jsonb_build_object('undo', (
+      select coalesce(jsonb_agg(j.user_id order by j.since_s, j.user_id), '[]') from public.curfew_in_jail(gid, el) j)) else '{}'::jsonb end;
 end $$;
 
 -- ---------- results ----------

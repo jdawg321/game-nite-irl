@@ -148,6 +148,7 @@ declare
   cfg jsonb;
   problem text := public.hot_zone_problem(gid);
 begin
+  perform public.require_updated_players(gid);
   if problem is not null then raise exception '%', problem using errcode = 'P0001'; end if;
 
   -- Anyone without a team goes to the smaller one.

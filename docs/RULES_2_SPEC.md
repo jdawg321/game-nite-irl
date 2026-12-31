@@ -23,7 +23,7 @@ Existing screens stay the base: extend them, keep the shield button, pause overl
 ## Old app versions
 - New app sends app_modes ["sardines","curfew","hot_zone","curfew2","hot_zone2"]. join_game lets someone into a curfew game only with "curfew2" and a hot_zone game only with "hot_zone2"; otherwise 'Update Game Nite to play this one'. Sardines unchanged.
 - Config gets `rules: 2` for curfew and hot_zone (always 2 after mode_config). create_game and set_game_mode refuse those modes with 'Update Game Nite to set up this one' when p_config lacks "rules": 2, because build 8 can't show these games. update_game_config keeps rules at 2.
-- Migration: raise and stop if a curfew or hot_zone game is PREPARING, ACTIVE or PAUSED. Existing DRAFT/LOBBY ones get their config normalized. Results of version 1 games already FINISHED must still open, on build 8 too: keep every key mode_results returned, only add.
+- Migration: raise and stop if a curfew or hot_zone game is PREPARING, ACTIVE or PAUSED. Existing DRAFT/LOBBY ones get their config normalized; people already in them keep their place but are marked `game_players.needs_update`, and start_game refuses, by name, until they've updated and joined again. Results of version 1 games already FINISHED must still open, on build 8 too: keep every key mode_results returned, only add.
 
 ## Server files
 - 20261230000019_jailed_role.sql: enum value 'jailed' on player_role, alone.
@@ -50,6 +50,7 @@ curfew_state adds:
  "rules":{"on_tag","light_shrinks","hints","lanterns"},
  "me": + "jailed_at_s", "at_jail":bool, "safe_until_s", "too_close":bool, "rescues", "rescue":{"target":uuid|null,"progress_s","need_s":10,"must_leave":bool}|null (only while in the circle); role may be "jailed",
  "jail":{"lat","lng","radius_m":15,"people":[{"user_id","name","since_s","arrived":bool}]}|null (people [] for hunters; jailed players and free runners get the list),
+ "undo":[uuid] (only for an organizer who plays as a hunter in a jail game: whose tag they can take back, for Organize > Players),
  "counts": + "jailed".
  A watching organizer sees everyone; group may be "jailed".
 curfew_results adds: "on_tag", me + "rescues","times_jailed"; runners[] + "rescues"; "most_rescues":{"name","rescues"}|null.

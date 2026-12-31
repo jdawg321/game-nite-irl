@@ -318,6 +318,19 @@ struct UndoTagTests {
         #expect(jail.canUndoTag(jailed, playing: true, knownHunters: []) && !jail.canUndoTag(runner, playing: true, knownHunters: []))
     }
 
+    /// A hunter's own game has an empty jail list, so the server sends an organizer who hunts who they can undo.
+    @Test func huntingYouCanStillUndoAJailTag() throws {
+        let s = store(jail: true)
+        func reply(_ extra: String) -> Data {
+            Data(#"{"mode":"curfew","phase":"live","elapsed_s":10,"duration_s":1200,"organizer_view":false,"jail":{"lat":40,"lng":-111,"radius_m":15,"people":[]}\#(extra)}"#.utf8)
+        }
+        s.live = try OrganizerLive.decode(reply(#","undo":["\#(jailed.uuidString)"]"#))
+        #expect(s.canUndoTag(jailed, playing: true, knownHunters: [hunter]))
+        #expect(!s.canUndoTag(runner, playing: true, knownHunters: [hunter]) && !s.canUndoTag(hunter, playing: true, knownHunters: [hunter]))
+        s.live = try OrganizerLive.decode(reply(""))
+        #expect(s.live?.curfew != nil && !s.canUndoTag(jailed, playing: true, knownHunters: [hunter]))
+    }
+
     @Test func putsThemBack() async {
         let s = store(jail: true)
         let p = Player(gameId: UUID(), userId: jailed, status: .joined, ready: true, volunteer: false, joinedAt: .now)

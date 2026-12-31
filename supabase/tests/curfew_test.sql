@@ -807,6 +807,17 @@ select pg_temp.ok('undo from jail: a runner again, tag taken back, time in jail 
   and pg_temp.sees(pg_temp.id('r'), 6)->'me' @> '{"role":"runner","jailed_at_s":null,"safe_until_s":null}'
   and (select user_ids = array[pg_temp.u(6)] and body = 'The organizer took back your tag, so you''re out of jail. Stay in the light.' from public.push_outbox where game_id = pg_temp.id('r') and title = '🏃 You''re a runner again'));
 
+-- ---------- an organizer who hunts can still take back a tag ----------
+select pg_temp.jail_game('orghunt', '{}', '{1,3,4,5}', '{1,3}');
+select pg_temp.ok('organizer hunting: nobody to undo yet', pg_temp.sees(pg_temp.id('orghunt'), 1)->'undo' = '[]');
+select pg_temp.play_to(pg_temp.id('orghunt'), 50), pg_temp.tag(pg_temp.id('orghunt'), 4, 3);
+insert into s select 'oh' || n, pg_temp.sees(pg_temp.id('orghunt'), n) from unnest('{1,3,4,5}'::int[]) n;
+select pg_temp.ok('organizer hunting: gets who they can undo, and the jail list stays empty',
+  (select v->'undo' = jsonb_build_array(pg_temp.u(4)) and v->'jail'->'people' = '[]' and v->>'organizer_view' = 'false' from s where k = 'oh1'));
+select pg_temp.ok('organizer hunting: nobody else gets that', (select count(*) = 3 and bool_and(not v ? 'undo') from s where k in ('oh3','oh4','oh5')));
+select pg_temp.as_user(1), public.curfew_undo_tag(pg_temp.id('orghunt'), pg_temp.u(4));
+select pg_temp.ok('organizer hunting: the undo works', pg_temp.roles(pg_temp.id('orghunt'), 'runner') = '{4,5}' and pg_temp.sees(pg_temp.id('orghunt'), 1)->'undo' = '[]');
+
 -- ---------- pauses, late ticks and quiet phones in the middle ----------
 select pg_temp.jail_game('p');
 select pg_temp.play_to(pg_temp.id('p'), 50), pg_temp.tag(pg_temp.id('p'), 4, 2);

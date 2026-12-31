@@ -7,7 +7,7 @@ import SwiftUI
 /// starting with -demoModes. No network.
 ///   -demoModesPick, -demoModesSwitch, -demoModesNewCurfew, -demoModesNewHotZone, -demoModesNewSardines
 ///   -demoModesCurfewRules, -demoModesCurfewPlayers, -demoModesCurfewMap, -demoModesCurfewTagged
-///   -demoModesCurfewPlaying (you organize and play), -demoModesNoLocation (add to -demoModesCurfewMap)
+///   -demoModesCurfewPlaying (you organize and play; add -demoModesHunting to be a hunter), -demoModesNoLocation (add to -demoModesCurfewMap)
 ///   -demoModesHotZoneRules, -demoModesTeams, -demoModesZones, -demoModesZoneEdit, -demoModesHotZoneMap
 ///   -demoModesOldZones (a game from before there were at least 5 spots; add to -demoModesZones)
 ///   -demoModesJailEdit (the jail's map), -demoModesBadJail (it's too far out)
@@ -110,7 +110,14 @@ enum OrganizerDemo {
         if playing {
             app.current = game
             app.mode.loadDemo(.curfew, elapsed: 520)
-            app.mode.curfew = CurfewState(me: .init(role: .runner, startedAs: .runner), taggers: store.roster
+            let hunting = args.contains("-demoModesHunting")
+            if hunting {
+                store.roles[me] = .hunter
+                let jailed = store.live?.curfew?.jailed.map(\.userId)
+                store.live?.curfew?.undo = jailed
+                store.live?.curfew?.jail?.people = []
+            }
+            app.mode.curfew = CurfewState(me: .init(role: hunting ? .hunter : .runner, startedAs: hunting ? .hunter : .runner), taggers: hunting ? [] : store.roster
                 .filter { store.roles[$0.userId] == .hunter }.map { CurfewName(userId: $0.userId, name: $0.name) })
         }
 

@@ -188,9 +188,12 @@ struct OrganizerCurfew: Codable, Equatable {
     var people: [OrganizerPerson]?
     /// Players whose phone never sent a location, so they aren't on the map.
     var noLocation: [CurfewName]?
+    /// People in jail whose tag can be taken back. Only sent to an organizer who's playing as a
+    /// hunter, because hunters don't get the jail's list.
+    var undo: [UUID]?
 
     enum CodingKeys: String, CodingKey {
-        case rules, jail, light, lantern, counts, hint, people
+        case rules, jail, light, lantern, counts, hint, people, undo
         case noLocation = "no_location"
         case nextLanternS = "next_lantern_s"
         case nextHintS = "next_hint_s"
@@ -200,6 +203,7 @@ struct OrganizerCurfew: Codable, Equatable {
     var hasJail: Bool { rules?.onTag == "jail" || jail != nil }
     /// Longest in jail first.
     var jailed: [Jail.Person] { (jail?.people ?? []).sorted { ($0.sinceS ?? 0) < ($1.sinceS ?? 0) } }
+    func canUndo(_ player: UUID) -> Bool { jailed.contains { $0.userId == player } || undo?.contains(player) == true }
     var lightShrinks: Bool { rules?.lightShrinks ?? true }
     var outside: [OrganizerPerson] { everyone.filter { $0.outside == true && $0.group == "runner" } }
 
