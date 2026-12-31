@@ -11,6 +11,13 @@ struct Walkthrough: Equatable {
     let gameName: String
     let beats: [Beat]
 
+    /// What "seen" is saved under. A game whose rules changed gets a new key, so everyone sees
+    /// the new walkthrough once. Sardines keeps the key it has always had.
+    var memoryKey: String {
+        let version = GameMode.playable.first { $0.name == gameName }?.rulesVersion ?? 1
+        return version == 1 ? gameName : "\(gameName) \(version)"
+    }
+
     static let beatSeconds: Double = 6
     var duration: Double { Double(beats.count) * Self.beatSeconds }
 
@@ -46,7 +53,7 @@ enum RulesState: String, Codable {
 }
 
 /// Remembers which games' walkthroughs this person has finished or skipped on this
-/// phone, so it only opens by itself the first time.
+/// phone, so it only opens by itself the first time. Pass `Walkthrough.memoryKey`.
 struct WalkthroughMemory {
     var defaults: UserDefaults = .standard
 

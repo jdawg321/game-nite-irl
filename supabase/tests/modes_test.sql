@@ -1,6 +1,6 @@
 -- The shared server side of the new game modes, in a rolled-back transaction (nothing is sent).
--- The hooks are swapped for recorders here, so this keeps passing whatever migrations 17 and
--- 18 put in them.
+-- The hooks are swapped for recorders here, so this keeps passing whatever the modes' own
+-- migrations put in them. Moving version 1 games over is tested by `run.mjs upgrade`.
 begin;
 create temp table out(at timestamptz default clock_timestamp(), check_name text, result text) on commit drop;
 grant all on out to authenticated;
@@ -87,39 +87,69 @@ select pg_temp.ok('Sardines still takes a hider pick', (select role = 'hider' fr
 
 -- ---------- creating a new-mode game ----------
 insert into ids values ('c', public.create_game('Curfew Night', 'scheduled', now() + interval '20 minutes', 'Provo',
-  '{"hunters":99,"hintEveryMin":0,"durationMin":"long","method":"manual","minPlayers":3,"reveal":"proximity"}', 'curfew'));
+  '{"rules":2,"hunters":99,"hintEveryMin":0,"durationMin":"long","method":"manual","onTag":"swim","minPlayers":3,"reveal":"proximity"}', 'curfew'));
 select pg_temp.ok('Curfew settings: in range, right type, no Sardines keys',
-  (select mode = 'curfew' and config = '{"hunters":8,"method":"manual","headStart":true,"headStartMin":2,"durationMin":20,"lightEndPct":59,
-     "hintEveryMin":1,"lanternSpots":2,"minPlayers":3,"capacity":50,"accuracyMax":20}'::jsonb from public.games where id = pg_temp.id('c')));
+  (select mode = 'curfew' and config = '{"rules":2,"hunters":8,"method":"manual","headStart":true,"headStartMin":2,"durationMin":20,"onTag":"join",
+     "lightShrinks":true,"lightEndPct":59,"hints":false,"hintEveryMin":1,"lanterns":false,"lanternSpots":2,"minPlayers":3,"capacity":50,"accuracyMax":20}'::jsonb from public.games where id = pg_temp.id('c')));
 select public.update_game_config(pg_temp.id('c'), '{"hunters":1,"hiders":4}');
 select pg_temp.ok('changing Curfew settings keeps the rest',
   (select (config->>'hunters')::int = 1 and config->>'method' = 'manual' and not config ? 'hiders' from public.games where id = pg_temp.id('c')));
 select pg_temp.fails('an unknown game is refused', 'select public.create_game(''Nope'', ''instant'', null, '''', ''{}'', ''chess'')', '%doesn''t have that game');
 
-select public.set_game_mode(pg_temp.id('c'), 'hot_zone', '{"zones":3}');
+select public.update_game_config(pg_temp.id('c'), '{"rules":1,"onTag":"jail","lanterns":true}');
+select pg_temp.ok('lanterns turn hints on, jail is kept and the rules stay at version 2',
+  (select config @> '{"rules":2,"onTag":"jail","lanterns":true,"hints":true,"hunters":1}' from public.games where id = pg_temp.id('c')));
+select public.update_game_config(pg_temp.id('c'), '{"hints":false}');
+select pg_temp.ok('hints can''t be off while lanterns are on',
+  (select config @> '{"lanterns":true,"hints":true}' from public.games where id = pg_temp.id('c')));
+select public.update_game_config(pg_temp.id('c'), '{"hints":false,"lanterns":false,"lightShrinks":false}');
+select pg_temp.ok('hints, lanterns and the shrinking light can all be off',
+  (select config @> '{"lanterns":false,"hints":false,"lightShrinks":false}' from public.games where id = pg_temp.id('c')));
+
+-- Build 8 sends no "rules". It can't show these games, so it can't set one up either.
+select pg_temp.fails('build 8 can''t create ' || m, format('select public.create_game(p_title => ''Old Night'', p_kind => ''instant'', p_config => %L, p_mode => %L)', cfg, m),
+    'Update Game Nite to set up this one')
+  from (values ('curfew', '{"hunters":2,"method":"random"}'), ('hot_zone', '{"zones":5,"multiplier":3}'), ('curfew', '{"rules":1}'), ('hot_zone', '{"rules":"2"}'), ('curfew', null)) v(m, cfg);
+select pg_temp.fails('build 8 can''t create one without settings', 'select public.create_game(p_title => ''Old Night'', p_kind => ''instant'', p_mode => ''hot_zone'')', 'Update Game Nite to set up this one');
+select pg_temp.fails('build 8 can''t switch to Hot Zone', format('select public.set_game_mode(%L, ''hot_zone'', ''{"zones":5}'')', pg_temp.id('c')), 'Update Game Nite to set up this one');
+select pg_temp.fails('build 8 can''t switch to Curfew', format('select public.set_game_mode(%L, ''curfew'')', pg_temp.id('c')), 'Update Game Nite to set up this one');
+
+select public.set_game_mode(pg_temp.id('c'), 'hot_zone', '{"rules":2,"zones":3,"zonesLive":9,"zoneOpenMin":1,"multiplier":3}');
 reset role;
 select pg_temp.ok('switching games starts from the new defaults',
-  (select mode = 'hot_zone' and config = public.mode_default_config('hot_zone') || '{"zones":3}' from public.games where id = pg_temp.id('c')));
+  (select mode = 'hot_zone' and config = public.mode_default_config('hot_zone') || '{"zones":5,"zonesLive":3,"zoneOpenMin":2}' from public.games where id = pg_temp.id('c')));
 set local role authenticated;
 select pg_temp.as_user(9);
 select pg_temp.fails('another organizer can''t switch it', format('select public.set_game_mode(%L, ''curfew'')', pg_temp.id('c')), 'Only this game''s organizer%');
 select pg_temp.as_user(1);
-select public.set_game_mode(pg_temp.id('c'), 'curfew', '{"minPlayers":3}');
+select public.set_game_mode(pg_temp.id('c'), 'curfew', '{"rules":2,"minPlayers":3}');
+
+select public.create_game('Default Night', 'instant', null, '', '{"rules":2}', 'hot_zone');
+select pg_temp.ok('Hot Zone defaults', exists(select 1 from public.games where title = 'Default Night' and config = '{"rules":2,"headStart":false,"headStartMin":3,"durationMin":20,"zones":6,"zonesLive":2,
+     "zoneOpenMin":4,"zoneRadiusM":20,"takeS":10,"minPlayers":4,"capacity":50,"accuracyMax":20}'::jsonb));
+-- Old apps switch back to Sardines without sending "rules".
+insert into ids values ('sw', public.create_game('Switch Night', 'instant', null, '', '{"rules":2}', 'curfew'));
+select public.set_game_mode(pg_temp.id('sw'), 'sardines', '{"minPlayers":3}');
+reset role;
+select pg_temp.ok('switching to Sardines needs no version and leaves plain Sardines settings',
+  (select mode = 'sardines' and config = public.default_config() || '{"minPlayers":3}' from public.games where id = pg_temp.id('sw')));
+set local role authenticated;
 
 -- A Hot Zone head start: the minutes are kept and the clock waits for them.
-insert into ids values ('hs', public.create_game('Head Start', 'instant', null, 'Provo', '{"headStart":true,"headStartMin":4,"minPlayers":2,"zones":3}', 'hot_zone'));
+insert into ids values ('hs', public.create_game('Head Start', 'instant', null, 'Provo', '{"rules":2,"headStart":true,"headStartMin":4,"minPlayers":2,"zones":5}', 'hot_zone'));
 select pg_temp.ok('Hot Zone keeps the head start minutes',
   (select config @> '{"headStart":true,"headStartMin":4}' from public.games where id = pg_temp.id('hs')));
 select public.update_game_config(pg_temp.id('hs'), '{"headStartMin":3}');
 do $$ declare i int; begin
   for i in 2..3 loop
     perform pg_temp.as_user(i);
-    perform public.join_game((select join_code from public.games where id = pg_temp.id('hs')), array['hot_zone']);
+    perform public.join_game((select join_code from public.games where id = pg_temp.id('hs')), array['hot_zone2']);
   end loop;
 end $$;
 select pg_temp.as_user(1);
 select public.set_start_point(pg_temp.id('hs'), 40.2338, -111.6585, 230);
-select public.set_zones(pg_temp.id('hs'), '[{"name":"A","lat":40.2338,"lng":-111.6585},{"name":"B","lat":40.2347,"lng":-111.6585},{"name":"C","lat":40.2329,"lng":-111.6585}]');
+select public.set_zones(pg_temp.id('hs'), '[{"name":"A","lat":40.2338,"lng":-111.6585},{"name":"B","lat":40.2347,"lng":-111.6585},{"name":"C","lat":40.2329,"lng":-111.6585},
+  {"name":"D","lat":40.2338,"lng":-111.6573},{"name":"E","lat":40.2338,"lng":-111.6597}]');
 select public.open_lobby(pg_temp.id('hs'));
 select public.start_game(pg_temp.id('hs'));
 select pg_temp.ok('Hot Zone play waits for the head start',
@@ -130,24 +160,37 @@ select pg_temp.ok('Hot Zone play waits for the head start',
 select pg_temp.as_user(2);
 select pg_temp.fails('an old app can''t join Curfew',
   format('select public.join_game(%L)', (select join_code from public.games where id = pg_temp.id('c'))), 'Update Game Nite to play this one');
+select pg_temp.fails('build 8 can''t join Curfew',
+  format('select public.join_game(%L, array[''sardines'',''curfew'',''hot_zone''])', (select join_code from public.games where id = pg_temp.id('c'))), 'Update Game Nite to play this one');
 select pg_temp.fails('an app that only knows Hot Zone can''t join Curfew',
-  format('select public.join_game(%L, array[''sardines'',''hot_zone''])', (select join_code from public.games where id = pg_temp.id('c'))), 'Update Game Nite to play this one');
+  format('select public.join_game(%L, array[''sardines'',''hot_zone2''])', (select join_code from public.games where id = pg_temp.id('c'))), 'Update Game Nite to play this one');
 do $$ declare i int; begin
   for i in 2..5 loop
     perform pg_temp.as_user(i);
-    perform public.join_game((select join_code from public.games where id = pg_temp.id('c')), array['sardines','curfew','hot_zone']);
+    perform public.join_game((select join_code from public.games where id = pg_temp.id('c')), array['sardines','curfew','hot_zone','curfew2','hot_zone2']);
   end loop;
 end $$;
+select pg_temp.as_user(1);
+select pg_temp.fails('nobody can be put in jail by hand',
+  format('select public.set_player_role(%L, %L, ''jailed'')', pg_temp.id('c'), pg_temp.u(5)), 'That role isn''t part%');
+select pg_temp.as_user(5);
 select pg_temp.ok('Curfew: joining leaves you without a role', (select role = 'pending' from public.game_roles where game_id = pg_temp.id('c')));
 select pg_temp.ok('no state before the game starts', public.mode_state(pg_temp.id('c')) is null and public.mode_results(pg_temp.id('c')) is null);
 select pg_temp.as_user(1);
 select pg_temp.fails('can''t switch once someone joined', format('select public.set_game_mode(%L, ''sardines'')', pg_temp.id('c')), 'People have already joined%');
 
-insert into ids values ('h', public.create_game('Zone Night', 'instant', null, 'Provo', '{"minPlayers":2}', 'hot_zone'));
+insert into ids values ('h', public.create_game('Zone Night', 'instant', null, 'Provo', '{"rules":2,"minPlayers":2}', 'hot_zone'));
+select pg_temp.as_user(2);
+select pg_temp.fails('build 8 can''t join Hot Zone',
+  format('select public.join_game(%L, array[''sardines'',''curfew'',''hot_zone''])', (select join_code from public.games where id = pg_temp.id('h'))), 'Update Game Nite to play this one');
+select pg_temp.as_user(3);
+select public.join_game((select join_code from public.games where id = pg_temp.id('old')), array['sardines','curfew','hot_zone']);
+select pg_temp.ok('build 8 still joins Sardines', exists(select 1 from public.game_roles where game_id = pg_temp.id('old') and role = 'pending'));
+select public.leave_game(pg_temp.id('old'));
 do $$ declare i int; begin
   for i in 2..7 loop
     perform pg_temp.as_user(i);
-    perform public.join_game((select join_code from public.games where id = pg_temp.id('h')), array['hot_zone']);
+    perform public.join_game((select join_code from public.games where id = pg_temp.id('h')), array['hot_zone2']);
   end loop;
 end $$;
 reset role;
@@ -158,14 +201,14 @@ insert into ids select 'gold', user_id from public.game_roles where game_id = pg
 update public.game_players set status = 'left' where game_id = pg_temp.id('h') and user_id = pg_temp.id('gold');
 set local role authenticated;
 select set_config('request.jwt.claims', format('{"sub":"%s","role":"authenticated"}', pg_temp.id('blue')), true);
-select public.join_game((select join_code from public.games where id = pg_temp.id('h')), array['hot_zone']);
+select public.join_game((select join_code from public.games where id = pg_temp.id('h')), array['hot_zone2']);
 select pg_temp.ok('Hot Zone: tapping Join again keeps your team', (select role = 'blue' from public.game_roles where game_id = pg_temp.id('h')));
 select public.leave_game(pg_temp.id('h'));
 reset role;
 update public.game_players set status = 'left' where game_id = pg_temp.id('h') and user_id in
   (select user_id from public.game_roles where game_id = pg_temp.id('h') and role = 'gold');
 set local role authenticated;
-select public.join_game((select join_code from public.games where id = pg_temp.id('h')), array['hot_zone']);
+select public.join_game((select join_code from public.games where id = pg_temp.id('h')), array['hot_zone2']);
 select pg_temp.ok('Hot Zone: coming back puts you on the smaller team', (select role = 'gold' from public.game_roles where game_id = pg_temp.id('h')));
 select pg_temp.as_user(1);
 select public.set_player_role(pg_temp.id('h'), pg_temp.id('blue'), 'blue');
@@ -327,18 +370,36 @@ select pg_temp.ok('a failing tick doesn''t stop a phone from reporting',
   (public.report_location(pg_temp.id('h'), 40.2338, -111.6585, 6, now())->>'tracking')::boolean);
 reset role;
 select public.game_push_tick();
-select pg_temp.ok('released: Hot Zone', (select title = '🚩 The zones are open' and body = 'Take zones and hold them. 20 minutes on the clock.' from pg_temp.last('released')));
+select pg_temp.ok('released: Hot Zone', (select title = '🚩 The zones are open' and body = 'Take a zone and hold it. They close and new ones open as you play. 20 minutes on the clock.' from pg_temp.last('released')));
 select pg_temp.play_to(pg_temp.id('h'), 1201);
 select public.game_push_tick();
 select pg_temp.ok('a failing tick doesn''t keep a game from ending', (select status = 'FINISHED' from public.games where id = pg_temp.id('h')));
 set local client_min_messages = notice;
 
+-- The same pushes with a jail and no shrinking light.
+insert into public.games(title, join_code, organizer_id, mode, status, config, started_at, seek_starts_at, ends_at)
+select 'Jail Night', 'GN-JAIL', pg_temp.u(1), 'curfew', 'ACTIVE', public.mode_config('curfew', '{"onTag":"jail","lightShrinks":false}'),
+       now() - interval '1 minute', now() - interval '5 seconds', now() + interval '1195 seconds';
+insert into ids select 'jail', id from public.games where title = 'Jail Night';
+insert into public.game_players(game_id, user_id) select pg_temp.id('jail'), pg_temp.u(i) from generate_series(2, 4) i;
+insert into public.game_roles(game_id, user_id, role) select pg_temp.id('jail'), pg_temp.u(i), (array['hunter','runner','jailed'])[i - 1]::public.player_role from generate_series(2, 4) i;
+select public.mode_timeline_push(g) from public.games g where id = pg_temp.id('jail');
+select pg_temp.ok('released, no shrinking light: runners hear about the game area',
+  exists(select 1 from public.push_outbox where game_id = pg_temp.id('jail') and body = 'Stay in the game area and don''t get tagged. 20 minutes to go.' and user_ids = array[pg_temp.u(3)]));
+select pg_temp.ok('released, jail: hunters hear about the jail',
+  exists(select 1 from public.push_outbox where game_id = pg_temp.id('jail') and body = 'Tag every runner and keep them in jail. 20 minutes to go.' and user_ids = array[pg_temp.u(2)]));
+update public.games set seek_starts_at = now() - interval '16 minutes', ends_at = now() + interval '4 minutes' where id = pg_temp.id('jail');
+select public.mode_timeline_push(g) from public.games g where id = pg_temp.id('jail');
+select pg_temp.ok('5 minutes left, no shrinking light', exists(select 1 from public.push_outbox where game_id = pg_temp.id('jail') and kind = 'five_min'
+  and body = 'Runners, stay in the game area. Hunters, this is your last chance.'));
+delete from public.games where id = pg_temp.id('jail');
+
 -- Stopped during a pause.
 set local role authenticated;
 select pg_temp.as_user(1);
-insert into ids values ('p', public.create_game('Stopped Night', 'instant', null, '', '{"minPlayers":2}', 'curfew'));
+insert into ids values ('p', public.create_game('Stopped Night', 'instant', null, '', '{"rules":2,"minPlayers":2}', 'curfew'));
 do $$ declare i int; begin
-  for i in 2..4 loop perform pg_temp.as_user(i); perform public.join_game((select join_code from public.games where id = pg_temp.id('p')), array['curfew']); end loop;
+  for i in 2..4 loop perform pg_temp.as_user(i); perform public.join_game((select join_code from public.games where id = pg_temp.id('p')), array['curfew2']); end loop;
 end $$;
 select pg_temp.as_user(1);
 select public.set_start_point(pg_temp.id('p'), 40.2338, -111.6585, 220);
@@ -364,7 +425,7 @@ select pg_temp.ok('deleting a game takes its tick row with it', not exists(selec
 -- ---------- who may call what ----------
 select pg_temp.ok('private: ' || f, not has_function_privilege('authenticated', f, 'execute') and not has_function_privilege('anon', f, 'execute'))
   from unnest(array[
-    'public.mode_default_config(text)', 'public.mode_config(text, jsonb)', 'public.mode_elapsed(public.games)',
+    'public.mode_default_config(text)', 'public.mode_config(text, jsonb)', 'public.require_rules2(text, jsonb)', 'public.mode_elapsed(public.games)',
     'public.require_live_mode(uuid, text, boolean)', 'public.mode_fresh_positions(uuid, int)', 'public.smaller_team(uuid, uuid)',
     'public.curfew_start(uuid, int)', 'public.curfew_tick(uuid, double precision)', 'public.curfew_end_reason(uuid)',
     'public.curfew_state(uuid, uuid, boolean)', 'public.curfew_results(uuid, uuid)',

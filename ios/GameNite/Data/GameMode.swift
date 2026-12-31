@@ -10,6 +10,14 @@ enum GameMode: String, Codable, CaseIterable {
     /// Games this version can play, in picker order.
     static let playable: [GameMode] = [.sardines, .curfew, .hotZone]
 
+    /// What this version tells the server it can play. "curfew2" and "hot_zone2" are the
+    /// version 2 rules: build 8 only sends the plain names, so it's turned away from those games.
+    static let appModes = ["sardines", "curfew", "hot_zone", "curfew2", "hot_zone2"]
+
+    /// Which version of the rules this app plays. Goes up when the rules change so much that
+    /// older apps can't play and people should see the walkthrough again.
+    var rulesVersion: Int { usesModeState ? 2 : 1 }
+
     init(from decoder: Decoder) throws {
         self = GameMode(rawValue: try decoder.singleValueContainer().decode(String.self)) ?? .unknown
     }
@@ -35,5 +43,5 @@ enum GameMode: String, Codable, CaseIterable {
 /// What every join call sends, so the server can turn away versions that can't play the game.
 struct JoinParams: Encodable {
     let code: String
-    var app_modes = GameMode.playable.map(\.rawValue)
+    var app_modes = GameMode.appModes
 }

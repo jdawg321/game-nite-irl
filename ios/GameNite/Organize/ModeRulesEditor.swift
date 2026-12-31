@@ -77,7 +77,6 @@ struct ModeRulesEditor: View {
             Stepper("Zone size: \(Dist.text(config.zoneRadiusM * 2)) across", value: $config.zoneRadiusM, in: 10...50, step: 5)
             Stepper("Seconds to take a zone: \(config.takeS)", value: $config.takeS, in: 10...60, step: 5)
             note("The team with more players inside has to stay ahead this long.")
-            Stepper("Hot zone points: \(config.multiplier) times", value: $config.multiplier, in: 2...5)
         } header: {
             SectionLabel(text: "Zones")
         }

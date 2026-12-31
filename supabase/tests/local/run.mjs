@@ -3,6 +3,7 @@
 //
 //   node supabase/tests/local/run.mjs                 every supabase/tests/*_test.sql
 //   node supabase/tests/local/run.mjs curfew          one file (name, file name or path)
+//   node supabase/tests/local/run.mjs upgrade         migrations 19 and later on top of version 1 games
 //   ... -v                                            list the passing checks too
 //   ... --until 20261228000014                        stop after that migration
 //   ... --fixtures <folder>                           save the replies a test prints as FIXTURE, as JSON files
@@ -13,6 +14,7 @@ import { createRequire } from "node:module";
 import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { basename, dirname, join, resolve } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
+import { upgradeChecks } from "./upgrade_rules2.mjs";
 
 const here = dirname(fileURLToPath(import.meta.url));
 const testsDir = resolve(here, "..");
@@ -42,7 +44,8 @@ function testFile(name) {
   if (!hit) { console.error(`No test file called ${name}`); process.exit(2); }
   return resolve(hit);
 }
-const files = names.length ? names.map(testFile)
+const upgrade = (!names.length && !until) || names.includes("upgrade");
+const files = names.length ? names.filter((n) => n !== "upgrade").map(testFile)
   : readdirSync(testsDir).filter((f) => f.endsWith("_test.sql")).sort().map((f) => join(testsDir, f));
 
 /** Error position → "file:line: the line". */
@@ -54,24 +57,38 @@ function where(file, sql, e) {
     + (e.detail ? `\n    ${e.detail}` : "") + (e.where ? `\n    ${e.where}` : "");
 }
 
-const db = await PGlite.create();
-await db.exec(readFileSync(join(here, "supabase_shim.sql"), "utf8"));
+const migrations = readdirSync(migrationsDir).filter((f) => f.endsWith(".sql")).sort();
 
-for (const f of readdirSync(migrationsDir).filter((f) => f.endsWith(".sql")).sort()) {
-  if (until && f.slice(0, until.length) > until) break;
+/** One transaction per file, like Supabase, so an enum value used too early fails here too. */
+async function apply(db, f) {
   // The shim stands in for these two extensions; same length, so error positions stay right.
   const sql = readFileSync(join(migrationsDir, f), "utf8")
     .replace(/^create extension if not exists (pg_net|pg_cron)\b[^;]*;/gm, (m) => "--".padEnd(m.length));
   try {
-    // One transaction per file, like Supabase, so an enum value used too early fails here too.
     await db.exec("begin");
     await db.exec(sql);
     await db.exec("commit");
   } catch (e) {
-    console.error(`MIGRATION FAILED  ${where(f, sql, e)}`);
-    process.exit(1);
+    await db.exec("rollback");
+    e.where_ = where(f, sql, e);
+    throw e;
   }
 }
+
+async function freshDb(upTo) {
+  const db = await PGlite.create();
+  await db.exec(readFileSync(join(here, "supabase_shim.sql"), "utf8"));
+  for (const f of migrations) {
+    if (upTo && f.slice(0, upTo.length) > upTo) break;
+    try { await apply(db, f); } catch (e) {
+      console.error(`MIGRATION FAILED  ${e.where_}`);
+      process.exit(1);
+    }
+  }
+  return db;
+}
+
+const db = files.length ? await freshDb(until) : null;
 
 function notice(n, warnings) {
   if (/mode_tick_failed/.test(n.message)) warnings.push(n.message);
@@ -106,5 +123,19 @@ for (const f of files) {
   for (const w of new Set(warnings)) console.log(`      ${w}`);
   for (const c of verbose ? checks ?? [] : bad) console.log(`      ${c.result}  ${c.check}`);
 }
-console.log(failed ? `\n${failed} of ${files.length} files failed` : `\nAll ${files.length} files passed`);
+if (upgrade) {
+  const old = "20261229000018", t0 = Date.now();
+  let checks = [], problem = null;
+  try {
+    const from18 = await freshDb(old);
+    checks = await upgradeChecks(from18, migrations.filter((f) => f.slice(0, old.length) > old), (f) => apply(from18, f));
+  } catch (e) { problem = e.where_ ?? e.message; }
+  const bad = checks.filter((c) => c.result !== "PASS");
+  if (problem || bad.length) failed++;
+  console.log(`${problem || bad.length ? "FAIL" : "ok  "}  upgrade  ${checks.length - bad.length}/${checks.length} checks  (${Date.now() - t0} ms)`);
+  if (problem) console.log(`      stopped: ${problem}`);
+  for (const c of verbose ? checks : bad) console.log(`      ${c.result}  ${c.check}`);
+}
+const ran = files.length + (upgrade ? 1 : 0);
+console.log(failed ? `\n${failed} of ${ran} files failed` : `\nAll ${ran} files passed`);
 process.exit(failed ? 1 : 0);

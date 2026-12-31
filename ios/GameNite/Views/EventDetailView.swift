@@ -133,7 +133,6 @@ struct ModeRulesSummary: View {
                     ("Tagged", "You become a hunter"), ("Players", players)]
         case .hotZone:
             return [("Teams", "Blue and Gold"), ("Zones", "\(c.zones), taken by the team with more players inside"),
-                    ("Hot zone", "Worth \(c.multiplier) times the points"),
                     ("Game ends", "After \(c.durationMin) min. Most points wins."), ("Players", players)]
         case .sardines, .unknown:
             return []

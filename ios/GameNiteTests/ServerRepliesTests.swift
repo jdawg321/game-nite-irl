@@ -136,7 +136,8 @@ struct ServerRepliesTests {
         #expect(r.headline(stopped: false) == "Gold wins" && r.score == .init(blue: 436, gold: 480) && r.hotZones.map(\.zone) == ["Slide", "Slide", "Bridge"])
     }
 
-    @Test func gameRowsReadWithTheirSettings() throws {
+    @Test(.disabled("The saved replies are from version 1. The synthesizer saves new ones from modes_full_game_test.sql."))
+    func gameRowsReadWithTheirSettings() throws {
         let decoder = PostgrestClient.Configuration.jsonDecoder
         let c = try decoder.decode(Game.self, from: Self.reply("game_curfew_finished"))
         #expect(c.mode == .curfew && c.status == .finished && c.endReason == "5 runners made it" && c.config.hunters == 2 && c.boundaryM == 220)

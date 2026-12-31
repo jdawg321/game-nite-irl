@@ -407,7 +407,7 @@ final class AppState {
     /// After you tap Here: opens by itself the first time you play this kind of game.
     func offerWalkthrough() {
         guard let userId, let walkthrough, current?.status.isJoinable == true, me?.ready == true else { return }
-        if let seen = walkthroughMemory.seen(walkthrough.gameName, by: userId) {
+        if let seen = walkthroughMemory.seen(walkthrough.memoryKey, by: userId) {
             sendRules(seen)
         } else {
             openWalkthrough()
@@ -423,8 +423,8 @@ final class AppState {
     func finishWalkthrough(_ state: RulesState) {
         showWalkthrough = false
         guard let userId, let walkthrough else { return }
-        walkthroughMemory.save(state, walkthrough.gameName, by: userId)
-        sendRules(walkthroughMemory.seen(walkthrough.gameName, by: userId) ?? state)
+        walkthroughMemory.save(state, walkthrough.memoryKey, by: userId)
+        sendRules(walkthroughMemory.seen(walkthrough.memoryKey, by: userId) ?? state)
     }
 
     private struct RulesParams: Encodable { let gid: UUID; let state: String }

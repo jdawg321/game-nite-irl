@@ -264,7 +264,7 @@ struct ModeTextTests {
         let curfew = ModeRulesSummary.rows(GameConfig(mode: .curfew)).map(\.1).joined(separator: " ")
         #expect(curfew.contains("2 at the start, chosen at random") && curfew.contains("20 min"))
         let hot = ModeRulesSummary.rows(GameConfig(mode: .hotZone)).map(\.1).joined(separator: " ")
-        #expect(hot.contains("Blue and Gold") && hot.contains("Worth 3 times"))
+        #expect(hot.contains("Blue and Gold"))
         #expect(ModeRulesSummary.rows(GameConfig()).isEmpty)
     }
 

@@ -24,6 +24,7 @@ enum PlayerRole: String, Codable {
     case pending
     case seeker, hider      // Sardines
     case runner, hunter     // Curfew
+    case jailed             // Curfew, when tagged runners go to jail
     case blue, gold         // Hot Zone
     /// A role from a newer version of the game.
     case unknown
@@ -88,18 +89,28 @@ struct GameConfig: Codable, Equatable {
 
     // Curfew
     var hunters = 2
+    /// What a tag does: "join" the hunters, or go to "jail" until a runner frees you.
+    var onTag = "join"
+    /// Off: the light is the whole game area all game long.
+    var lightShrinks = true
     /// The last circle's radius, as a percent of the game area's.
     var lightEndPct = 59
+    /// Can't be off while lanterns are on: a lantern keeps you out of the hints.
+    var hints = false { didSet { if lanterns, !hints { hints = true } } }
     var hintEveryMin = 2
+    var lanterns = false { didSet { if lanterns, !hints { hints = true } } }
     var lanternSpots = 2
 
     // Hot Zone
-    var zones = 5
+    /// Spots on the map where a zone can open.
+    var zones = 6
+    /// Zones open at the same time.
+    var zonesLive = 2
+    /// Minutes a zone stays open before it moves.
+    var zoneOpenMin = 4
     var zoneRadiusM = 20
-    /// Seconds a team has to lead inside a zone to take it.
-    var takeS = 20
-    /// Points multiplier for the hot zone.
-    var multiplier = 3
+    /// Seconds a team has to be alone in a zone to take it.
+    var takeS = 10
 
     init(mode: GameMode = .sardines) {
         self.mode = mode
@@ -114,8 +125,9 @@ struct GameConfig: Codable, Equatable {
         case method, headStart, headStartMin, durationMin, accuracyMax, capacity, minPlayers
         case hiders, reveal, revealEveryMin, threshold, startMode, seekersSeeSeekers, hidersSeeSeekers
         case distRef, hiderRank, pingEnabled, pingEveryMin
-        case hunters, lightEndPct, hintEveryMin, lanternSpots
-        case zones, zoneRadiusM, takeS, multiplier
+        case rules
+        case hunters, onTag, lightShrinks, lightEndPct, hints, hintEveryMin, lanterns, lanternSpots
+        case zones, zonesLive, zoneOpenMin, zoneRadiusM, takeS
     }
 
     /// The settings that belong to a game. Only these are sent to the server.
@@ -126,10 +138,10 @@ struct GameConfig: Codable, Equatable {
              .accuracyMax, .capacity, .minPlayers, .startMode, .seekersSeeSeekers, .hidersSeeSeekers,
              .distRef, .hiderRank, .pingEnabled, .pingEveryMin]
         case .curfew:
-            [.hunters, .method, .headStart, .headStartMin, .durationMin, .lightEndPct, .hintEveryMin,
-             .lanternSpots, .minPlayers, .capacity, .accuracyMax]
+            [.rules, .hunters, .method, .headStart, .headStartMin, .durationMin, .onTag, .lightShrinks, .lightEndPct,
+             .hints, .hintEveryMin, .lanterns, .lanternSpots, .minPlayers, .capacity, .accuracyMax]
         case .hotZone:
-            [.headStart, .headStartMin, .durationMin, .zones, .zoneRadiusM, .takeS, .multiplier, .minPlayers, .capacity, .accuracyMax]
+            [.rules, .headStart, .headStartMin, .durationMin, .zones, .zonesLive, .zoneOpenMin, .zoneRadiusM, .takeS, .minPlayers, .capacity, .accuracyMax]
         }
     }
 
@@ -161,13 +173,20 @@ struct GameConfig: Codable, Equatable {
         read(.pingEnabled, &pingEnabled)
         read(.pingEveryMin, &pingEveryMin)
         read(.hunters, &hunters)
+        read(.onTag, &onTag)
+        if onTag != "jail" { onTag = "join" }
+        read(.lightShrinks, &lightShrinks)
         read(.lightEndPct, &lightEndPct)
+        read(.hints, &hints)
         read(.hintEveryMin, &hintEveryMin)
+        read(.lanterns, &lanterns)
         read(.lanternSpots, &lanternSpots)
         read(.zones, &zones)
+        read(.zonesLive, &zonesLive)
+        read(.zoneOpenMin, &zoneOpenMin)
         read(.zoneRadiusM, &zoneRadiusM)
         read(.takeS, &takeS)
-        read(.multiplier, &multiplier)
+        if lanterns { hints = true }
     }
 
     func encode(to encoder: Encoder) throws {
@@ -192,17 +211,27 @@ struct GameConfig: Codable, Equatable {
             case .hiderRank: try c.encode(hiderRank, forKey: key)
             case .pingEnabled: try c.encode(pingEnabled, forKey: key)
             case .pingEveryMin: try c.encode(pingEveryMin, forKey: key)
+            // Always this app's version, whatever the settings were read from.
+            case .rules: try c.encode(mode.rulesVersion, forKey: key)
             case .hunters: try c.encode(hunters, forKey: key)
+            case .onTag: try c.encode(onTag, forKey: key)
+            case .lightShrinks: try c.encode(lightShrinks, forKey: key)
             case .lightEndPct: try c.encode(lightEndPct, forKey: key)
+            case .hints: try c.encode(hints, forKey: key)
+            case .lanterns: try c.encode(lanterns, forKey: key)
             case .hintEveryMin: try c.encode(hintEveryMin, forKey: key)
             case .lanternSpots: try c.encode(lanternSpots, forKey: key)
             case .zones: try c.encode(zones, forKey: key)
+            case .zonesLive: try c.encode(zonesLive, forKey: key)
+            case .zoneOpenMin: try c.encode(zoneOpenMin, forKey: key)
             case .zoneRadiusM: try c.encode(zoneRadiusM, forKey: key)
             case .takeS: try c.encode(takeS, forKey: key)
-            case .multiplier: try c.encode(multiplier, forKey: key)
             }
         }
     }
+
+    /// Curfew: tagged runners go to jail instead of joining the hunters.
+    var hasJail: Bool { mode == .curfew && onTag == "jail" }
 
     var hiderMethodText: String {
         switch method {

@@ -28,7 +28,8 @@ struct ModeCommon: Codable, Equatable {
     }
 }
 
-/// Follows a live Curfew or Hot Zone game by asking the server for mode_state every 3 s.
+/// Follows a live Curfew or Hot Zone game by asking the server for mode_state every 3 s,
+/// or every 2 s while a screen asks for it with `pollFast`.
 /// This is for the game you're in. An organizer who only watches uses `OrganizerStore.live`.
 @MainActor @Observable
 final class ModeStore {
@@ -58,6 +59,11 @@ final class ModeStore {
         try await supabase.rpc(fn, params: GameParam(gid: gid)).execute().data
     }
 
+    /// Runs one of the mode's own functions. Tests swap it out.
+    var send: @Sendable (_ fn: String, _ params: any Encodable & Sendable) async throws -> Data = { fn, params in
+        try await supabase.rpc(fn, params: params).execute().data
+    }
+
     private(set) var gameId: UUID?
     private var pollTask: Task<Void, Never>?
     /// Replies can arrive out of order, so each request gets a number and older ones lose.
@@ -66,6 +72,17 @@ final class ModeStore {
     private var reportedProblem = false
 
     static let pollSeconds: Double = 3
+    static let fastPollSeconds: Double = 2
+    private var fastReasons: Set<String> = []
+    /// Seconds between updates right now.
+    var pollInterval: Double { fastReasons.isEmpty ? Self.pollSeconds : Self.fastPollSeconds }
+
+    /// Asks for quicker updates while something fast is going on, like a tap battle or a rescue.
+    /// Each reason counts on its own, so turn off the same one you turned on. Leaving the game
+    /// turns them all off.
+    func pollFast(_ on: Bool, for reason: String) {
+        if on { fastReasons.insert(reason) } else { fastReasons.remove(reason) }
+    }
 
     // MARK: Time
 
@@ -119,6 +136,7 @@ final class ModeStore {
         curfewResults = nil; hotZoneResults = nil; resultsLoaded = false
         offline = false; busy = false; reportedProblem = false
         applied = asked
+        fastReasons = []
     }
 
     private func startPolling(_ gid: UUID) {
@@ -126,7 +144,11 @@ final class ModeStore {
         pollTask = Task { [weak self] in
             while !Task.isCancelled {
                 await self?.refresh()
-                try? await Task.sleep(for: .seconds(Self.pollSeconds))
+                // The last second is only waited out if nobody wants quicker updates by then.
+                try? await Task.sleep(for: .seconds(Self.fastPollSeconds))
+                if self?.pollInterval == Self.pollSeconds {
+                    try? await Task.sleep(for: .seconds(Self.pollSeconds - Self.fastPollSeconds))
+                }
             }
         }
     }
@@ -206,7 +228,7 @@ final class ModeStore {
         busy = true
         defer { busy = false }
         do {
-            try await supabase.rpc(fn, params: params).execute()
+            _ = try await send(fn, params)
             await refresh()
             return true
         } catch {
@@ -214,6 +236,24 @@ final class ModeStore {
             await refresh()
             return false
         }
+    }
+
+    /// Runs a function many times over (a batch of taps) and returns its answer, or nil if it
+    /// failed or took longer than `timeout`. It stays quiet: no alert, no `busy`, and no update
+    /// afterwards. nil means drop it, never send it again. Also nil in a demo.
+    func call<T: Decodable & Sendable>(_ fn: String, params: some Encodable & Sendable, returning: T.Type,
+                                       timeout: Duration = .seconds(4)) async -> T? {
+        guard !demo, let gid = gameId else { return nil }
+        let send = send
+        let data = await withTaskGroup(of: Data?.self) { group in
+            group.addTask { try? await send(fn, params) }
+            group.addTask { try? await Task.sleep(for: timeout); return nil }
+            let first = await group.next() ?? nil
+            group.cancelAll()
+            return first
+        }
+        guard gid == gameId, let data else { return nil }
+        return try? PostgrestClient.Configuration.jsonDecoder.decode(T.self, from: data)
     }
 
     /// Updates repeat by themselves: a dropped signal shows the banner, and anything else is
