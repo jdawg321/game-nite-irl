@@ -171,6 +171,14 @@ struct CurfewLightTests {
         #expect(Geo.distance(back, start.point(200, meters: 220)) < 1)
     }
 
+    @Test func aTallCardMakesTheMapZoomOut() {
+        let whole = CurfewMap.rect(start, including: []), tight = CurfewMap.rect(start, including: [], room: 0.8)
+        #expect(abs(tight.width / whole.width - 1.25) < 0.01 && abs(tight.midX - whole.midX) < 1 && abs(tight.midY - whole.midY) < 1)
+        // Plenty of room changes nothing, and no room at all still shows a map.
+        #expect(abs(CurfewMap.rect(start, including: [], room: 1.3).width - whole.width) < 0.01)
+        #expect(CurfewMap.rect(start, including: [], room: 0.1).width < whole.width * 2.01)
+    }
+
     @Test func theOutlineSitsOnTheEdge() {
         let pts = start.outline()
         #expect(pts.count == 120)
@@ -462,15 +470,15 @@ struct CurfewJailTests {
         #expect([0, 44, 90, 200, 337, 350, 360].map(CurfewWords.compass) == ["north", "northeast", "east", "south", "northwest", "north", "north"])
     }
 
-    @Test func tellsARescueFromAnUndoneTag() {
+    @Test func onlyAFreshRescuePromisesSafeTime() {
         func change(_ a: PlayerRole, _ b: PlayerRole, safe: Double? = nil, jailed: Double? = 400) -> Moment? {
             Moment.change(from: a, to: b, me: .init(role: b, safeUntilS: safe), jailedAtS: jailed)
         }
         #expect(change(.runner, .hunter) == .caught && change(.runner, .jailed) == .jailed && change(.hunter, .runner) == .backIn)
         #expect(change(.jailed, .runner, safe: 470) == .freed)
-        #expect(change(.jailed, .runner) == .backIn)
+        #expect(change(.jailed, .runner) == .out)
         // Safe time left over from an earlier rescue doesn't count.
-        #expect(change(.jailed, .runner, safe: 320) == .backIn)
+        #expect(change(.jailed, .runner, safe: 320) == .out)
         #expect(change(.runner, .runner) == nil && change(.pending, .runner) == nil)
     }
 

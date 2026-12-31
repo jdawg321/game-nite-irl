@@ -17,7 +17,8 @@ import Foundation
 ///   JailRescueMany, JailRescueWait (nobody has arrived), JailDone (step out), JailSafe, JailFreed (the moment), JailTag (the sheet)
 /// With a jail, tagged: JailCaught (the moment), JailWalk, JailWait, JailSilent, JailPaused
 /// With a jail, hunter: JailHunter, JailTooClose
-/// With a jail, both: JailResultsWon, JailResultsCaught, JailResultsHunter, JailResultsNobody, JailWalkthrough,
+/// With a jail, both: JailResultsWon, JailResultsCaught, JailResultsHunter, JailResultsNobody,
+///   JailResultsSmall (short enough to see the rescues), JailWalkthrough,
 ///   JailAllWalkthrough (jail and every extra)
 @MainActor
 enum CurfewDemo {
@@ -162,6 +163,7 @@ enum CurfewDemo {
 
         for (key, ending) in [("JailResultsWon", Ending.won), ("JailResultsCaught", .caught), ("JailResultsHunter", .hunter), ("JailResultsNobody", .nobody)]
         where has(key) { results(app, ending, jail: true) }
+        if has("JailResultsSmall") { results(app, .won, extra: -6, jail: true) }
     }
 
     // MARK: A game in progress
@@ -217,7 +219,7 @@ enum CurfewDemo {
                          config: jail ? jailConfig : extras, endReason: free == 0 ? "Every runner was caught" : "3 runners made it")
         let me = app.myUserId ?? UUID()
         let myPlace = switch ending { case .caught, .nobody: 3; case .won: 0; case .hunter: -1 }
-        let all = names.filter { $0 != "Lucas" && $0 != "Nina" } + (0..<extra).map { "Player \($0 + 1)" }
+        let all = names.filter { $0 != "Lucas" && $0 != "Nina" }.dropLast(max(0, -extra)) + (0..<max(0, extra)).map { "Player \($0 + 1)" }
         let runners = all.enumerated().map { i, name in
             let made = i < free
             return CurfewResults.Runner(userId: i == myPlace ? me : UUID(), name: i == myPlace ? "Jordan" : name,

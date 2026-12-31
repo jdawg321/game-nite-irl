@@ -14,6 +14,8 @@ struct CurfewMap: View, Equatable {
     let people: [CurfewState.Person]
     let me: Me?
     let insets: EdgeInsets
+    /// Height divided by width of the space between the timer and the shield.
+    var room: Double = 1
 
     struct Me: Equatable {
         var lat: Double
@@ -45,7 +47,7 @@ struct CurfewMap: View, Equatable {
 
     nonisolated static func == (a: Self, b: Self) -> Bool {
         a.area == b.area && a.light == b.light && a.last == b.last && a.lantern == b.lantern && a.hint == b.hint && a.jail == b.jail
-            && a.people == b.people && a.me == b.me && a.insets == b.insets
+            && a.people == b.people && a.me == b.me && a.insets == b.insets && a.room == b.room
     }
 
     private var shown: CurfewLight.Circle { light ?? area }
@@ -83,9 +85,9 @@ struct CurfewMap: View, Equatable {
                 let tint = me?.jailed == true ? Theme.warn : Theme.neon
                 MapCircle(center: jail.coordinate, radius: jail.radiusM)
                     .foregroundStyle(tint.opacity(0.3))
-                    .stroke(tint, lineWidth: 2)
+                    .stroke(tint.opacity(0.6), lineWidth: 1.5)
                 Annotation("", coordinate: jail.coordinate, anchor: .center) {
-                    JailMark(word: jail.word, tint: tint, occupied: atJail, above: !youAbove && nearJail)
+                    JailMark(word: jail.word, tint: tint, occupied: crowded, above: !youAbove && nearJail)
                 }
                 if let me, me.jailed, !atJail {
                     MapPolyline(coordinates: [me.coordinate, jail.coordinate])
@@ -124,11 +126,14 @@ struct CurfewMap: View, Equatable {
         return Geo.distance(me.coordinate, jail.coordinate)
     }
     private var atJail: Bool { toJail.map { $0 <= CurfewRules.arrivedM } ?? false }
+    /// So close that the jail's mark would cover your dot.
+    private var crowded: Bool { toJail.map { $0 < 45 } ?? false }
     private var nearJail: Bool { toJail.map { $0 < 60 } ?? false }
     /// Close to the jail, your name and the jail's go on opposite sides.
     private var youAbove: Bool {
         guard nearJail, let me, let jail else { return false }
-        return atJail || me.lat > jail.lat
+        // A few meters of slack, so standing in the middle doesn't make the names swap.
+        return me.lat > jail.lat - 4 / 111_195
     }
 
     // MARK: Camera
@@ -137,7 +142,7 @@ struct CurfewMap: View, Equatable {
     /// you went out or came back, or the cards around the map changed size.
     private var framing: [Int] {
         [Int((log(max(shown.radiusM, 1)) / log(1.25)).rounded()), outside.count,
-         Int(insets.top / 24), Int(insets.bottom / 24)]
+         Int(insets.top / 24), Int(insets.bottom / 24), Int(room * 12)]
     }
 
     /// Everyone you can see beyond the edge, so they stay in the picture.
@@ -147,7 +152,7 @@ struct CurfewMap: View, Equatable {
     }
 
     private func frame(animated: Bool) {
-        let next = MapCameraPosition.rect(Self.rect(shown, including: outside))
+        let next = MapCameraPosition.rect(Self.rect(shown, including: outside, room: room))
         if animated && !reduceMotion { withAnimation(.smooth(duration: 0.8)) { camera = next } } else { camera = next }
     }
 
@@ -197,7 +202,7 @@ struct CurfewMap: View, Equatable {
         c.point(Geo.bearing(c.coordinate, me), meters: c.radiusM)
     }
 
-    static func rect(_ c: CurfewLight.Circle, including outside: [CLLocationCoordinate2D]) -> MKMapRect {
+    static func rect(_ c: CurfewLight.Circle, including outside: [CLLocationCoordinate2D], room: Double = 1) -> MKMapRect {
         let r = c.radiusM * 1.08
         // Someone who wandered off to another town shouldn't shrink the light to a speck.
         let pts = [0.0, 90, 180, 270].map { c.point($0, meters: r) }
@@ -205,7 +210,10 @@ struct CurfewMap: View, Equatable {
         let rects = pts.map { MKMapRect(origin: MKMapPoint($0), size: MKMapSize(width: 1, height: 1)) }
         let all = rects.dropFirst().reduce(rects[0]) { $0.union($1) }
         // Room for "You · outside" next to the dot.
-        return outside.isEmpty ? all : all.insetBy(dx: -all.width * 0.18, dy: -all.height * 0.06)
+        let fit = outside.isEmpty ? all : all.insetBy(dx: -all.width * 0.18, dy: -all.height * 0.06)
+        // The map fits this to its width alone, so a tall card would push the top under the timer.
+        let tight = min(max(fit.height / max(fit.width * room, 1), 1), 2) - 1
+        return fit.insetBy(dx: -fit.width * tight / 2, dy: -fit.height * tight / 2)
     }
 }
 
@@ -328,7 +336,8 @@ struct JailMark: View {
 
     var body: some View {
         Named(name: word, above: above) {
-            Circle().fill(tint.opacity(0.35))
+            // Nothing over your dot when you're the one in it.
+            Circle().fill(tint.opacity(occupied ? 0 : 0.35))
                 .overlay(Circle().strokeBorder(tint, lineWidth: 2.5))
                 .overlay {
                     if !occupied {

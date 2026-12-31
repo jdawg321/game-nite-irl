@@ -160,7 +160,8 @@ struct CurfewPanel: Equatable {
     private static func rescuing(_ r: CurfewState.Rescue, _ jail: CurfewState.Jail, _ i: Input, safe: Double?) -> CurfewPanel {
         let first = safe.map { "You can't be tagged for \(CurfewWords.span($0.rounded(.up))). " } ?? ""
         if r.mustLeave {
-            return CurfewPanel(note: "You broke someone out", tone: .good, icon: "lock.open.fill",
+            // True for the rescuer and for whoever was just freed: both have to step out first.
+            return CurfewPanel(note: "Someone got out", tone: .good, icon: "lock.open.fill",
                                title: jail.people.isEmpty ? "The jail is empty" : "Step out to free someone else",
                                text: jail.people.isEmpty ? "Get away before the hunters come back."
                                    : "Leave the circle, then come back and stay \(CurfewWords.span(r.needS)) again.")
@@ -197,6 +198,10 @@ struct CurfewPanel: Equatable {
         }
         var text = "Nobody can free you until you get there."
         var aside: String?
+        if let me = i.me, let jail = i.state.jail, Geo.distance(me, jail.coordinate) <= CurfewRules.arrivedM {
+            return CurfewPanel(note: "You were tagged", tone: .hint, icon: "lock.fill", title: "Stay in the gold circle",
+                               text: "Your phone hasn't told the game you're here yet. A free runner can break you out once it does.", rows: rows)
+        }
         if let me = i.me, let jail = i.state.jail {
             let far = Dist.text(Geo.distance(me, jail.coordinate))
             aside = "\(far) away"

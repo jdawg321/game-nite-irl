@@ -44,8 +44,8 @@ extension Walkthrough {
             return Beat(title: "Break people out",
                         text: "Stay in the jail circle for \(CurfewWords.span(CurfewRules.rescueS)) to free one person. They can't be tagged for the next \(CurfewWords.span(CurfewRules.safeS)).")
         case .end:
-            return Beat(title: on.jail ? "Be free after \(count(c.durationMin))" : "Stay free for \(count(c.durationMin))",
-                        text: "Everyone still free at the end wins. Watch for cars, and tap the shield if you need help.")
+            return Beat(title: on.jail ? "Be free when time runs out" : "Stay free for \(count(c.durationMin))",
+                        text: (on.jail ? "You play for \(count(c.durationMin)). " : "") + "Everyone still free at the end wins. Watch for cars, and tap the shield if you need help.")
         }
     }
 }
@@ -111,7 +111,7 @@ struct CurfewWalkthroughScene: View {
                                  (36, 0.12, -0.20), (39.4, 0.20, -0.40)]
     static let hunterAJail: [Key] = [(24, 0.30, 0.10), (26.4, 0.17, 0.30), (28, 0.20, 0.30), (31, 0.46, 0.16), (34.4, 0.44, 0.08),
                                      (36.2, 0.30, -0.04), (39.4, 0.36, -0.22)]
-    static let hunterBJail: [Key] = [(24, -0.02, 0.12), (27, -0.12, 0.36), (31, 0.08, 0.46), (35, -0.02, 0.42), (39.4, -0.02, 0.20)]
+    static let hunterBJail: [Key] = [(24, -0.02, 0.12), (27, -0.12, 0.36), (31, 0.08, 0.46), (35, -0.02, 0.42), (39.4, 0.18, 0.28)]
     /// The game area stays full size, so stepping outside it takes a longer walk.
     static let leoWide: [Key] = [(6, -0.55, -0.42), (6.5, -0.55, -0.42), (9.0, -0.88, -0.66), (11, -0.88, -0.66), (12, -0.62, -0.46)]
 

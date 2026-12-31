@@ -73,11 +73,12 @@ struct CurfewResultsView: View {
     }
 
     private func stat(_ label: String, _ value: String) -> some View {
-        HStack {
-            Text(label).font(.gn(.subheadline))
-            Spacer()
-            Text(value).font(.display(17, .bold))
+        let name = Text(label).font(.gn(.subheadline)), number = Text(value).font(.display(17, .bold))
+        return ViewThatFits(in: .horizontal) {
+            HStack { name; Spacer(minLength: 10); number }.lineLimit(1)
+            VStack(alignment: .leading, spacing: 2) { name; number }
         }
+        .frame(maxWidth: .infinity, alignment: .leading)
         .accessibilityElement(children: .combine)
     }
 
