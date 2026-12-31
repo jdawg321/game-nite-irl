@@ -2,20 +2,27 @@
  "me": {
   "role": "hunter",
   "tags": 0,
+  "rescue": null,
+  "at_jail": false,
   "exposed": false,
   "outside": false,
+  "rescues": 0,
   "outside_s": 0,
+  "too_close": false,
   "started_as": "hunter",
+  "jailed_at_s": null,
   "tagged_at_s": null,
+  "safe_until_s": null,
   "unseen_until_s": null,
   "lantern_progress_s": 0
  },
  "hint": null,
+ "jail": null,
  "mode": "curfew",
  "light": {
   "end": {
-   "lat": 40.23336114146891,
-   "lng": -111.65844774960333,
+   "lat": 40.23396723827793,
+   "lng": -111.6590340475637,
    "radius_m": 129.8
   },
   "start": {
@@ -27,33 +34,40 @@
   "shrink_s": 720
  },
  "phase": "head_start",
+ "rules": {
+  "hints": true,
+  "on_tag": "join",
+  "lanterns": true,
+  "light_shrinks": true
+ },
  "counts": {
+  "jailed": 0,
   "hunters": 2,
   "runners": 12
  },
  "people": [
   {
-   "lat": 40.23273770764428,
-   "lng": -111.65811054733287,
-   "name": "Priya",
+   "lat": 40.23350198184268,
+   "lng": -111.65990160502969,
+   "name": "Dev",
    "group": "hunter",
    "stale": false,
    "outside": false,
-   "user_id": "00000000-0000-0000-0000-000000000007",
-   "recorded_at": "2026-12-29T02:37:00.931006+00:00"
+   "user_id": "00000000-0000-0000-0000-000000000010",
+   "recorded_at": "2026-12-31T00:56:20.856009+00:00"
   },
   {
-   "lat": 40.2329417039739,
-   "lng": -111.65783283236136,
-   "name": "Sam",
+   "lat": 40.23329949849389,
+   "lng": -111.65952147831277,
+   "name": "Nina",
    "group": "me",
    "stale": false,
    "outside": false,
-   "user_id": "00000000-0000-0000-0000-000000000006",
-   "recorded_at": "2026-12-29T02:37:00.931005+00:00"
+   "user_id": "00000000-0000-0000-0000-000000000009",
+   "recorded_at": "2026-12-31T00:56:20.856008+00:00"
   }
  ],
- "ends_at": "2026-12-29T02:58:00.931+00:00",
+ "ends_at": "2026-12-31T01:17:20.856+00:00",
  "lantern": null,
  "taggers": [],
  "elapsed_s": -60,
@@ -62,5 +76,5 @@
  "no_location": [],
  "next_lantern_s": 240,
  "organizer_view": false,
- "seek_starts_at": "2026-12-29T02:38:00.931+00:00"
+ "seek_starts_at": "2026-12-31T00:57:20.856+00:00"
 }

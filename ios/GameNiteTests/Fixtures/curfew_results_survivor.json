@@ -5,31 +5,34 @@
   "tags": 0,
   "place": 1,
   "shared": true,
+  "rescues": 0,
   "user_id": "00000000-0000-0000-0000-000000000002",
   "lasted_s": 1200,
   "survived": true,
   "started_as": "runner",
-  "tagged_at_s": null
+  "tagged_at_s": null,
+  "times_jailed": 0
  },
  "mode": "curfew",
+ "on_tag": "join",
  "hunters": [
   {
-   "name": "Sam",
+   "name": "Nina",
    "tags": 3,
    "started": true,
-   "user_id": "00000000-0000-0000-0000-000000000006"
+   "user_id": "00000000-0000-0000-0000-000000000009"
+  },
+  {
+   "name": "Dev",
+   "tags": 2,
+   "started": true,
+   "user_id": "00000000-0000-0000-0000-000000000010"
   },
   {
    "name": "Priya",
-   "tags": 2,
-   "started": true,
-   "user_id": "00000000-0000-0000-0000-000000000007"
-  },
-  {
-   "name": "Nina",
    "tags": 1,
    "started": false,
-   "user_id": "00000000-0000-0000-0000-000000000009"
+   "user_id": "00000000-0000-0000-0000-000000000007"
   }
  ],
  "runners": [
@@ -37,15 +40,8 @@
    "name": "Ava",
    "place": 1,
    "shared": true,
+   "rescues": 0,
    "user_id": "00000000-0000-0000-0000-000000000004",
-   "lasted_s": 1200,
-   "survived": true
-  },
-  {
-   "name": "Leo",
-   "place": 1,
-   "shared": true,
-   "user_id": "00000000-0000-0000-0000-000000000008",
    "lasted_s": 1200,
    "survived": true
   },
@@ -53,6 +49,7 @@
    "name": "Lucas",
    "place": 1,
    "shared": true,
+   "rescues": 0,
    "user_id": "00000000-0000-0000-0000-000000000003",
    "lasted_s": 1200,
    "survived": true
@@ -61,7 +58,17 @@
    "name": "Maya",
    "place": 1,
    "shared": true,
+   "rescues": 0,
    "user_id": "00000000-0000-0000-0000-000000000002",
+   "lasted_s": 1200,
+   "survived": true
+  },
+  {
+   "name": "Sam",
+   "place": 1,
+   "shared": true,
+   "rescues": 0,
+   "user_id": "00000000-0000-0000-0000-000000000006",
    "lasted_s": 1200,
    "survived": true
   },
@@ -69,6 +76,7 @@
    "name": "Theo",
    "place": 1,
    "shared": true,
+   "rescues": 0,
    "user_id": "00000000-0000-0000-0000-000000000005",
    "lasted_s": 1200,
    "survived": true
@@ -77,6 +85,7 @@
    "name": "Ben",
    "place": 6,
    "shared": true,
+   "rescues": 0,
    "user_id": "00000000-0000-0000-0000-000000000014",
    "lasted_s": 900,
    "survived": false
@@ -85,6 +94,7 @@
    "name": "Ivy",
    "place": 6,
    "shared": true,
+   "rescues": 0,
    "user_id": "00000000-0000-0000-0000-000000000015",
    "lasted_s": 900,
    "survived": false
@@ -93,6 +103,7 @@
    "name": "Kai",
    "place": 6,
    "shared": true,
+   "rescues": 0,
    "user_id": "00000000-0000-0000-0000-000000000012",
    "lasted_s": 900,
    "survived": false
@@ -101,47 +112,47 @@
    "name": "Zoe",
    "place": 6,
    "shared": true,
+   "rescues": 0,
    "user_id": "00000000-0000-0000-0000-000000000013",
    "lasted_s": 900,
-   "survived": false
-  },
-  {
-   "name": "Dev",
-   "place": 10,
-   "shared": true,
-   "user_id": "00000000-0000-0000-0000-000000000010",
-   "lasted_s": 600,
    "survived": false
   },
   {
    "name": "Eli",
    "place": 10,
    "shared": true,
+   "rescues": 0,
    "user_id": "00000000-0000-0000-0000-000000000011",
    "lasted_s": 600,
    "survived": false
   },
   {
-   "name": "Nina",
+   "name": "Leo",
+   "place": 10,
+   "shared": true,
+   "rescues": 0,
+   "user_id": "00000000-0000-0000-0000-000000000008",
+   "lasted_s": 600,
+   "survived": false
+  },
+  {
+   "name": "Priya",
    "place": 12,
    "shared": false,
-   "user_id": "00000000-0000-0000-0000-000000000009",
+   "rescues": 0,
+   "user_id": "00000000-0000-0000-0000-000000000007",
    "lasted_s": 300,
    "survived": false
   }
  ],
  "most_tags": {
-  "name": "Sam",
+  "name": "Nina",
   "tags": 3
  },
  "survivors": [
   {
    "name": "Ava",
    "user_id": "00000000-0000-0000-0000-000000000004"
-  },
-  {
-   "name": "Leo",
-   "user_id": "00000000-0000-0000-0000-000000000008"
   },
   {
    "name": "Lucas",
@@ -152,10 +163,15 @@
    "user_id": "00000000-0000-0000-0000-000000000002"
   },
   {
+   "name": "Sam",
+   "user_id": "00000000-0000-0000-0000-000000000006"
+  },
+  {
    "name": "Theo",
    "user_id": "00000000-0000-0000-0000-000000000005"
   }
  ],
  "duration_s": 1200,
- "end_reason": "5 runners made it"
+ "end_reason": "5 runners made it",
+ "most_rescues": null
 }

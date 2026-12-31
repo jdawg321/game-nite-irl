@@ -623,8 +623,10 @@ select pg_temp.reset_bar(pg_temp.id('b'), 1);
 select pg_temp.play_to(pg_temp.id('b'), 162); select pg_temp.tap(pg_temp.id('b'), 3, 1, 9);
 select pg_temp.stand(pg_temp.id('b'), 2, 1, 0, 6, 300);
 select pg_temp.fast(pg_temp.id('b'), 164);
-select pg_temp.ok('jump: one team left, so no battle and no taps', pg_temp.sz1(pg_temp.id('b'), 3, 1) @> '{"battle":null,"taking":null,"taking_s":0,"owner":"blue"}'
+select pg_temp.ok('jump: one team left, so the bar waits and taps don''t count', pg_temp.sz1(pg_temp.id('b'), 3, 1) @> '{"battle":{"meter":-9},"blue":0,"taking":null,"taking_s":0,"owner":"blue"}'
   and pg_temp.tap(pg_temp.id('b'), 3, 1, 9) @> '{"counted":0,"battle":false}');
+select pg_temp.ok('jump: from anywhere else the battle is off the map', pg_temp.sz1(pg_temp.id('b'), 2, 1) @> '{"battle":null,"taking":null}'
+  and pg_temp.sz1(pg_temp.id('b'), 1, 1) @> '{"battle":null,"taking":null}');
 select pg_temp.stand(pg_temp.id('b'), 2, 1);
 select pg_temp.fast(pg_temp.id('b'), 173);
 select pg_temp.ok('jump: back within 10 s, the bar is where it was', pg_temp.sz1(pg_temp.id('b'), 3, 1) @> '{"battle":{"meter":-9}}');
@@ -635,7 +637,7 @@ select pg_temp.play_to(pg_temp.id('b'), 189.9);
 select pg_temp.ok('jump: taps alone bring the battle back too', pg_temp.tap(pg_temp.id('b'), 2, 1, 4) = '{"meter":-5,"counted":4,"battle":true,"owner":"blue"}');
 select pg_temp.stand(pg_temp.id('b'), 2, 0);
 select pg_temp.fast(pg_temp.id('b'), 200); select pg_temp.fast(pg_temp.id('b'), 209);
-select pg_temp.ok('gone: the time to take it hasn''t started', (select owner = 'blue' from pg_temp.zone(pg_temp.id('b'), 1)) and pg_temp.sz1(pg_temp.id('b'), 3, 1) @> '{"battle":null,"taking":null}');
+select pg_temp.ok('gone: the time to take it hasn''t started', (select owner = 'blue' from pg_temp.zone(pg_temp.id('b'), 1)) and pg_temp.sz1(pg_temp.id('b'), 3, 1) @> '{"battle":{"meter":-5},"blue":0,"taking":null}');
 select pg_temp.fast(pg_temp.id('b'), 213);
 select pg_temp.ok('gone: after 10 s the bar resets and the time starts', (select meter = 0 and battle_since is null and taking = 'gold' and taking_since = 210 from pg_temp.zone(pg_temp.id('b'), 1))
   and pg_temp.sz1(pg_temp.id('b'), 3, 1) @> '{"battle":null,"taking":"gold","taking_s":3}');

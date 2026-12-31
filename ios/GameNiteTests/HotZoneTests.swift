@@ -27,16 +27,6 @@ private func status(_ s: HotZoneState, elapsed: Double = 100, updatedAt: Double 
     .make(s, config: GameConfig(mode: .hotZone), elapsed: elapsed, updatedAt: updatedAt, duration: duration, here: here)
 }
 
-// MARK: - Only until ServerRepliesTests has version 2 replies
-
-/// ServerRepliesTests still asks for version 1's hot zone. The synthesizer owns that file and
-/// replaces those checks along with the saved replies. Delete this then.
-extension HotZoneState {
-    struct OldHot { var zoneId: Int; var calledBy: HotZoneTeam? }
-    var hot: OldHot? { nil }
-    func hot(at elapsed: Double) -> OldHot? { nil }
-}
-
 // MARK: - Decoding
 
 @MainActor

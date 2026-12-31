@@ -1,0 +1,165 @@
+{
+ "me": {
+  "taps": 0,
+  "team": "blue",
+  "zone_id": null,
+  "zone_time_s": 720,
+  "zones_taken": 4
+ },
+ "mode": "hot_zone",
+ "vote": null,
+ "phase": "live",
+ "score": {
+  "blue": 194,
+  "gold": 215
+ },
+ "spots": [
+  {
+   "id": 1,
+   "lat": 40.2338,
+   "lng": -111.6585,
+   "name": "Bridge"
+  },
+  {
+   "id": 4,
+   "lat": 40.232708867702414,
+   "lng": -111.65746097015621,
+   "name": "Pond"
+  },
+  {
+   "id": 5,
+   "lat": 40.232708720733434,
+   "lng": -111.65953876497052,
+   "name": "Field"
+  },
+  {
+   "id": 6,
+   "lat": 40.23421743802887,
+   "lng": -111.66018030474805,
+   "name": "Court"
+  }
+ ],
+ "teams": {
+  "blue": 8,
+  "gold": 8
+ },
+ "zones": [
+  {
+   "id": 2,
+   "lat": 40.23514898240888,
+   "lng": -111.6585,
+   "blue": null,
+   "gold": null,
+   "name": "Oak",
+   "owner": "gold",
+   "battle": null,
+   "taking": null,
+   "closes_s": 1200,
+   "opened_s": 960,
+   "radius_m": 20,
+   "taking_s": 0
+  },
+  {
+   "id": 3,
+   "lat": 40.234216392826895,
+   "lng": -111.65681925033279,
+   "blue": null,
+   "gold": null,
+   "name": "Slide",
+   "owner": "gold",
+   "battle": null,
+   "taking": null,
+   "closes_s": 1200,
+   "opened_s": 1080,
+   "radius_m": 20,
+   "taking_s": 0
+  }
+ ],
+ "people": [
+  {
+   "lat": 40.234320801102676,
+   "lng": -111.65798090870263,
+   "name": "Ava",
+   "group": "blue",
+   "stale": false,
+   "user_id": "00000000-0000-0000-0000-000000000004",
+   "recorded_at": "2026-12-31T00:56:20.866264+00:00"
+  },
+  {
+   "lat": 40.23437080110268,
+   "lng": -111.65798090870263,
+   "name": "Ben",
+   "group": "blue",
+   "stale": false,
+   "user_id": "00000000-0000-0000-0000-000000000014",
+   "recorded_at": "2026-12-31T00:56:20.866274+00:00"
+  },
+  {
+   "lat": 40.23435080110268,
+   "lng": -111.65798090870263,
+   "name": "Dev",
+   "group": "blue",
+   "stale": false,
+   "user_id": "00000000-0000-0000-0000-000000000010",
+   "recorded_at": "2026-12-31T00:56:20.86627+00:00"
+  },
+  {
+   "lat": 40.234360801102675,
+   "lng": -111.65798090870263,
+   "name": "Kai",
+   "group": "blue",
+   "stale": false,
+   "user_id": "00000000-0000-0000-0000-000000000012",
+   "recorded_at": "2026-12-31T00:56:20.866272+00:00"
+  },
+  {
+   "lat": 40.234340801102675,
+   "lng": -111.65798090870263,
+   "name": "Leo",
+   "group": "blue",
+   "stale": false,
+   "user_id": "00000000-0000-0000-0000-000000000008",
+   "recorded_at": "2026-12-31T00:56:20.866268+00:00"
+  },
+  {
+   "lat": 40.23431080110268,
+   "lng": -111.65798090870263,
+   "name": "Maya",
+   "group": "me",
+   "stale": false,
+   "user_id": "00000000-0000-0000-0000-000000000002",
+   "recorded_at": "2026-12-31T00:56:20.866262+00:00"
+  },
+  {
+   "lat": 40.234380801102674,
+   "lng": -111.65798090870263,
+   "name": "Omar",
+   "group": "blue",
+   "stale": false,
+   "user_id": "00000000-0000-0000-0000-000000000016",
+   "recorded_at": "2026-12-31T00:56:20.866276+00:00"
+  },
+  {
+   "lat": 40.23433080110268,
+   "lng": -111.65798090870263,
+   "name": "Sam",
+   "group": "blue",
+   "stale": false,
+   "user_id": "00000000-0000-0000-0000-000000000006",
+   "recorded_at": "2026-12-31T00:56:20.866266+00:00"
+  }
+ ],
+ "take_s": 10,
+ "ends_at": "2026-12-31T00:58:00.856+00:00",
+ "elapsed_s": 1100,
+ "duration_s": 1200,
+ "last_opened": {
+  "zone_id": 3,
+  "opened_s": 1080,
+  "called_by": "blue",
+  "closed_zone_id": 1
+ },
+ "next_vote_s": null,
+ "organizer_view": false,
+ "seek_starts_at": "2026-12-31T00:38:00.856+00:00"
+}

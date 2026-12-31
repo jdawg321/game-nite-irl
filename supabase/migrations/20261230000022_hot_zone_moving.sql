@@ -643,7 +643,11 @@ begin
                 'opened_s', z.opened_s, 'closes_s', z.closes_s,
                 -- A bar left over from before one team went away is already back in the middle after 10 s.
                 'battle', case when x.fight then jsonb_build_object('meter',
-                    case when z.battle_since is null or z.battle_left_s + 10 <= el then 0 else z.meter end) end,
+                    case when z.battle_since is null or z.battle_left_s + 10 <= el then 0 else z.meter end)
+                  -- Everyone else in it just left. Whoever is still there keeps seeing the bar for as long as
+                  -- it's kept, and the head counts tell them taps don't count now.
+                  when z.id = my_zone and z.battle_since is not null and coalesce(z.battle_left_s + 10 > el, true)
+                    then jsonb_build_object('meter', z.meter) end,
                 'blue', case when not playing or z.id = my_zone then c.blue end,
                 'gold', case when not playing or z.id = my_zone then c.gold end) order by z.id), '[]'::jsonb)
                 from public.hot_zone_zones z

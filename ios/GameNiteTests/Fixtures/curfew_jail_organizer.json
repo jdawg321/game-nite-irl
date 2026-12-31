@@ -1,0 +1,196 @@
+{
+ "me": null,
+ "hint": null,
+ "jail": {
+  "lat": 40.23433959296355,
+  "lng": -111.6585,
+  "people": [
+   {
+    "name": "Sam",
+    "arrived": false,
+    "since_s": 140,
+    "user_id": "00000000-0000-0000-0000-000000000006"
+   }
+  ],
+  "radius_m": 15
+ },
+ "mode": "curfew",
+ "light": {
+  "end": {
+   "lat": 40.23350333106792,
+   "lng": -111.65871729902115,
+   "radius_m": 129.8
+  },
+  "start": {
+   "lat": 40.2338,
+   "lng": -111.6585,
+   "radius_m": 220
+  },
+  "hold_s": 300,
+  "shrink_s": 720
+ },
+ "phase": "live",
+ "rules": {
+  "hints": false,
+  "on_tag": "jail",
+  "lanterns": false,
+  "light_shrinks": true
+ },
+ "counts": {
+  "jailed": 1,
+  "hunters": 3,
+  "runners": 10
+ },
+ "people": [
+  {
+   "lat": 40.23309208118375,
+   "lng": -111.65825970753428,
+   "name": "Ava",
+   "group": "hunter",
+   "stale": false,
+   "outside": false,
+   "user_id": "00000000-0000-0000-0000-000000000004",
+   "recorded_at": "2026-12-31T00:56:20.860208+00:00"
+  },
+  {
+   "lat": 40.23323473310286,
+   "lng": -111.65996444131073,
+   "name": "Ben",
+   "group": "hunter",
+   "stale": false,
+   "outside": false,
+   "user_id": "00000000-0000-0000-0000-000000000014",
+   "recorded_at": "2026-12-31T00:56:20.860218+00:00"
+  },
+  {
+   "lat": 40.232791412567096,
+   "lng": -111.65922170879192,
+   "name": "Dev",
+   "group": "runner",
+   "stale": false,
+   "outside": false,
+   "user_id": "00000000-0000-0000-0000-000000000010",
+   "recorded_at": "2026-12-31T00:56:20.860214+00:00"
+  },
+  {
+   "lat": 40.23284759378954,
+   "lng": -111.65943467813464,
+   "name": "Eli",
+   "group": "runner",
+   "stale": false,
+   "outside": false,
+   "user_id": "00000000-0000-0000-0000-000000000011",
+   "recorded_at": "2026-12-31T00:56:20.860215+00:00"
+  },
+  {
+   "lat": 40.23342587071105,
+   "lng": -111.66006821600529,
+   "name": "Ivy",
+   "group": "runner",
+   "stale": false,
+   "outside": false,
+   "user_id": "00000000-0000-0000-0000-000000000015",
+   "recorded_at": "2026-12-31T00:56:20.860219+00:00"
+  },
+  {
+   "lat": 40.232941370170956,
+   "lng": -111.65963701065246,
+   "name": "Kai",
+   "group": "runner",
+   "stale": false,
+   "outside": false,
+   "user_id": "00000000-0000-0000-0000-000000000012",
+   "recorded_at": "2026-12-31T00:56:20.860216+00:00"
+  },
+  {
+   "lat": 40.23278717469747,
+   "lng": -111.6588074713425,
+   "name": "Leo",
+   "group": "runner",
+   "stale": false,
+   "outside": false,
+   "user_id": "00000000-0000-0000-0000-000000000008",
+   "recorded_at": "2026-12-31T00:56:20.860212+00:00"
+  },
+  {
+   "lat": 40.23319748490853,
+   "lng": -111.65820809770744,
+   "name": "Lucas",
+   "group": "runner",
+   "stale": false,
+   "outside": false,
+   "user_id": "00000000-0000-0000-0000-000000000003",
+   "recorded_at": "2026-12-31T00:56:20.860207+00:00"
+  },
+  {
+   "lat": 40.23330104003423,
+   "lng": -111.6581912594621,
+   "name": "Maya",
+   "group": "runner",
+   "stale": false,
+   "outside": false,
+   "user_id": "00000000-0000-0000-0000-000000000002",
+   "recorded_at": "2026-12-31T00:56:20.860206+00:00"
+  },
+  {
+   "lat": 40.232772113593,
+   "lng": -111.6590092154634,
+   "name": "Nina",
+   "group": "runner",
+   "stale": false,
+   "outside": false,
+   "user_id": "00000000-0000-0000-0000-000000000009",
+   "recorded_at": "2026-12-31T00:56:20.860213+00:00"
+  },
+  {
+   "lat": 40.23283249622658,
+   "lng": -111.65862542858675,
+   "name": "Priya",
+   "group": "runner",
+   "stale": false,
+   "outside": false,
+   "user_id": "00000000-0000-0000-0000-000000000007",
+   "recorded_at": "2026-12-31T00:56:20.860211+00:00"
+  },
+  {
+   "lat": 40.2329027039852,
+   "lng": -111.65847032517443,
+   "name": "Sam",
+   "group": "jailed",
+   "stale": false,
+   "outside": false,
+   "user_id": "00000000-0000-0000-0000-000000000006",
+   "recorded_at": "2026-12-31T00:56:20.86021+00:00"
+  },
+  {
+   "lat": 40.23299150570892,
+   "lng": -111.6583473971263,
+   "name": "Theo",
+   "group": "hunter",
+   "stale": false,
+   "outside": false,
+   "user_id": "00000000-0000-0000-0000-000000000005",
+   "recorded_at": "2026-12-31T00:56:20.860209+00:00"
+  },
+  {
+   "lat": 40.23307149922731,
+   "lng": -111.65981730144206,
+   "name": "Zoe",
+   "group": "runner",
+   "stale": false,
+   "outside": false,
+   "user_id": "00000000-0000-0000-0000-000000000013",
+   "recorded_at": "2026-12-31T00:56:20.860217+00:00"
+  }
+ ],
+ "ends_at": "2026-12-31T01:11:20.856+00:00",
+ "lantern": null,
+ "taggers": [],
+ "elapsed_s": 300,
+ "duration_s": 1200,
+ "next_hint_s": null,
+ "no_location": [],
+ "next_lantern_s": null,
+ "organizer_view": true,
+ "seek_starts_at": "2026-12-31T00:51:20.856+00:00"
+}

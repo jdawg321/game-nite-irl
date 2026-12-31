@@ -1,9 +1,9 @@
 {
  "mode": "curfew",
  "phase": "paused",
- "ends_at": "2026-12-29T02:48:40.931+00:00",
+ "ends_at": "2026-12-31T01:08:00.856+00:00",
  "elapsed_s": 500,
  "duration_s": 1200,
  "organizer_view": false,
- "seek_starts_at": "2026-12-29T02:28:40.931+00:00"
+ "seek_starts_at": "2026-12-31T00:48:00.856+00:00"
 }

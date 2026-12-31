@@ -2,20 +2,27 @@
  "me": {
   "role": "hunter",
   "tags": 0,
+  "rescue": null,
+  "at_jail": false,
   "exposed": false,
   "outside": false,
+  "rescues": 0,
   "outside_s": 0,
+  "too_close": false,
   "started_as": "runner",
+  "jailed_at_s": null,
   "tagged_at_s": 300,
+  "safe_until_s": null,
   "unseen_until_s": null,
   "lantern_progress_s": 0
  },
  "hint": null,
+ "jail": null,
  "mode": "curfew",
  "light": {
   "end": {
-   "lat": 40.23336114146891,
-   "lng": -111.65844774960333,
+   "lat": 40.23396723827793,
+   "lng": -111.6590340475637,
    "radius_m": 129.8
   },
   "start": {
@@ -27,43 +34,50 @@
   "shrink_s": 720
  },
  "phase": "live",
+ "rules": {
+  "hints": true,
+  "on_tag": "join",
+  "lanterns": true,
+  "light_shrinks": true
+ },
  "counts": {
+  "jailed": 0,
   "hunters": 3,
   "runners": 11
  },
  "people": [
   {
-   "lat": 40.23361434441683,
-   "lng": -111.65939253828921,
+   "lat": 40.23454082811346,
+   "lng": -111.6597820787242,
+   "name": "Dev",
+   "group": "hunter",
+   "stale": false,
+   "outside": false,
+   "user_id": "00000000-0000-0000-0000-000000000010",
+   "recorded_at": "2026-12-31T00:56:20.85684+00:00"
+  },
+  {
+   "lat": 40.234220441225844,
+   "lng": -111.65997884470555,
    "name": "Nina",
-   "group": "me",
+   "group": "hunter",
    "stale": false,
    "outside": false,
    "user_id": "00000000-0000-0000-0000-000000000009",
-   "recorded_at": "2026-12-29T02:37:00.931839+00:00"
+   "recorded_at": "2026-12-31T00:56:20.856839+00:00"
   },
   {
-   "lat": 40.233001496852836,
-   "lng": -111.65919518680732,
+   "lat": 40.23360759366185,
+   "lng": -111.65978149145735,
    "name": "Priya",
-   "group": "hunter",
+   "group": "me",
    "stale": false,
    "outside": false,
    "user_id": "00000000-0000-0000-0000-000000000007",
-   "recorded_at": "2026-12-29T02:37:00.931837+00:00"
-  },
-  {
-   "lat": 40.23282724119116,
-   "lng": -111.65888465868366,
-   "name": "Sam",
-   "group": "hunter",
-   "stale": false,
-   "outside": false,
-   "user_id": "00000000-0000-0000-0000-000000000006",
-   "recorded_at": "2026-12-29T02:37:00.931836+00:00"
+   "recorded_at": "2026-12-31T00:56:20.856837+00:00"
   }
  ],
- "ends_at": "2026-12-29T02:52:00.931+00:00",
+ "ends_at": "2026-12-31T01:11:20.856+00:00",
  "lantern": null,
  "taggers": [],
  "elapsed_s": 300,
@@ -72,5 +86,5 @@
  "no_location": [],
  "next_lantern_s": 480,
  "organizer_view": false,
- "seek_starts_at": "2026-12-29T02:32:00.931+00:00"
+ "seek_starts_at": "2026-12-31T00:51:20.856+00:00"
 }
