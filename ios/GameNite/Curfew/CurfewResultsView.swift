@@ -21,8 +21,10 @@ struct CurfewResultsView: View {
                     VStack(alignment: .leading, spacing: 12) {
                         top
                         if let r = results {
+                            mine(r)
                             made(r)
                             lasted(r)
+                            rescues(r)
                             hunters(r)
                         } else {
                             Text("The rest of the results aren't available right now. Pull down to try again.")
@@ -57,6 +59,29 @@ struct CurfewResultsView: View {
         .accessibilityAddTraits(.isHeader)
     }
 
+    // MARK: Your time in jail
+
+    @ViewBuilder
+    private func mine(_ r: CurfewResults) -> some View {
+        if r.hasJail, let me = r.me, r.runners.contains(where: { $0.userId == app.myUserId }) {
+            VStack(spacing: 10) {
+                stat("You went to jail", CurfewWords.times(me.timesJailed ?? 0))
+                stat("You broke out", me.rescues.map { $0 == 0 ? "Nobody" : CurfewWords.people($0) } ?? "Nobody")
+            }
+            .panel()
+        }
+    }
+
+    private func stat(_ label: String, _ value: String) -> some View {
+        let name = Text(label).font(.gn(.subheadline)), number = Text(value).font(.display(17, .bold))
+        return ViewThatFits(in: .horizontal) {
+            HStack { name; Spacer(minLength: 10); number }.lineLimit(1)
+            VStack(alignment: .leading, spacing: 2) { name; number }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .accessibilityElement(children: .combine)
+    }
+
     // MARK: Who made it
 
     @ViewBuilder
@@ -69,7 +94,7 @@ struct CurfewResultsView: View {
                 if n > 0, !stopped { Pill(text: n == 1 ? "Winner" : "Winners", tint: Theme.ok, filled: true) }
             }
             if n == 0 {
-                Text(stopped ? "The game was stopped early." : "The hunters caught every runner.")
+                Text(stopped ? "The game was stopped early." : r.hasJail ? "Every runner ended up in jail." : "The hunters caught every runner.")
                     .font(.gn(.subheadline)).foregroundStyle(Theme.muted)
             } else {
                 WrapLayout(spacing: 8) {
@@ -93,17 +118,41 @@ struct CurfewResultsView: View {
         let caught = r.runners.filter { !$0.survived }
         if !caught.isEmpty {
             VStack(alignment: .leading, spacing: 6) {
-                Text("How long everyone lasted").font(.gn(.footnote, .bold)).foregroundStyle(Theme.muted)
+                Text(r.hasJail ? "How long everyone stayed free" : "How long everyone lasted").font(.gn(.footnote, .bold)).foregroundStyle(Theme.muted)
                 LazyVStack(spacing: 0) {
                     ForEach(caught) { p in
                         let mine = p.userId == app.myUserId
                         line(p.place.map(String.init) ?? "–", mine ? "You" : p.displayName, CurfewWords.lasted(p.lastedS), mine: mine)
                             .accessibilityElement(children: .ignore)
-                            .accessibilityLabel("\(p.place.map { (p.shared ? "Tied for " : "") + Ordinal.string($0) } ?? "No place"), \(mine ? "you" : p.displayName), lasted \(CurfewWords.lasted(p.lastedS))")
+                            .accessibilityLabel("\(p.place.map { (p.shared ? "Tied for " : "") + Ordinal.string($0) } ?? "No place"), \(mine ? "you" : p.displayName), \(r.hasJail ? "free for" : "lasted") \(CurfewWords.lasted(p.lastedS))")
                     }
                 }
             }
             .panel()
+        }
+    }
+
+    // MARK: Rescues
+
+    @ViewBuilder
+    private func rescues(_ r: CurfewResults) -> some View {
+        let shown = r.rescuers
+        if !shown.isEmpty {
+            VStack(alignment: .leading, spacing: 6) {
+                Text("People broken out of jail").font(.gn(.footnote, .bold)).foregroundStyle(Theme.muted)
+                LazyVStack(spacing: 0) {
+                    ForEach(shown) { p in
+                        let mine = p.userId == app.myUserId
+                        line(nil, mine ? "You" : p.displayName, "\(p.rescues ?? 0)", mine: mine)
+                            .accessibilityElement(children: .ignore)
+                            .accessibilityLabel("\(mine ? "You" : p.displayName) broke out \(CurfewWords.people(p.rescues ?? 0))")
+                    }
+                }
+            }
+            .panel()
+        }
+        if let best = r.mostRescues, best.rescues > 0 {
+            stat("Most rescues", "\(best.name ?? "Player") · \(best.rescues)").panel()
         }
     }
 
@@ -128,13 +177,7 @@ struct CurfewResultsView: View {
             .panel()
         }
         if let best = r.mostTags, best.tags > 0 {
-            HStack {
-                Text("Most tags").font(.gn(.subheadline))
-                Spacer()
-                Text("\(best.name ?? "Player") · \(best.tags)").font(.display(17, .bold))
-            }
-            .panel()
-            .accessibilityElement(children: .combine)
+            stat("Most tags", "\(best.name ?? "Player") · \(best.tags)").panel()
         }
     }
 
@@ -178,6 +221,10 @@ struct CurfewResultsView: View {
     /// Only your own result, never anyone else's name.
     static func shareText(_ r: CurfewResults, myId: UUID?, title: String) -> String? {
         if let mine = r.runners.first(where: { $0.userId == myId }) {
+            if r.hasJail {
+                return mine.survived ? "I was free at the end of Curfew at \(title) on Game Nite."
+                    : "I stayed free for \(CurfewWords.lasted(mine.lastedS)) in Curfew at \(title) on Game Nite."
+            }
             return mine.survived ? "I stayed free the whole game of Curfew at \(title) on Game Nite."
                 : "I lasted \(CurfewWords.lasted(mine.lastedS)) in Curfew at \(title) on Game Nite."
         }
