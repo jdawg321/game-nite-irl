@@ -10,6 +10,7 @@ struct CurfewMap: View, Equatable {
     let last: CurfewLight.Circle?
     let lantern: CurfewState.Lantern?
     let hint: CurfewState.Hint?
+    var jail: Jail?
     let people: [CurfewState.Person]
     let me: Me?
     let insets: EdgeInsets
@@ -20,7 +21,21 @@ struct CurfewMap: View, Equatable {
         var hunter: Bool
         var outside: Bool
         var unseen: Bool
+        /// Just broken out, so nobody can tag you yet.
+        var safe = false
+        /// Tagged and waiting for a rescue, or on the way there.
+        var jailed = false
         var coordinate: CLLocationCoordinate2D { .init(latitude: lat, longitude: lng) }
+    }
+
+    struct Jail: Equatable {
+        var lat: Double
+        var lng: Double
+        var radiusM: Double
+        /// How many are in it, or on their way.
+        var count: Int
+        var coordinate: CLLocationCoordinate2D { .init(latitude: lat, longitude: lng) }
+        var word: String { count > 0 ? "Jail · \(count)" : "Jail" }
     }
 
     @State private var camera: MapCameraPosition = .automatic
@@ -29,7 +44,7 @@ struct CurfewMap: View, Equatable {
     @Namespace private var scope
 
     nonisolated static func == (a: Self, b: Self) -> Bool {
-        a.area == b.area && a.light == b.light && a.last == b.last && a.lantern == b.lantern && a.hint == b.hint
+        a.area == b.area && a.light == b.light && a.last == b.last && a.lantern == b.lantern && a.hint == b.hint && a.jail == b.jail
             && a.people == b.people && a.me == b.me && a.insets == b.insets
     }
 
@@ -64,6 +79,19 @@ struct CurfewMap: View, Equatable {
                     .stroke(Theme.warn, lineWidth: 1.5)
                 Annotation("", coordinate: lantern.coordinate, anchor: .center) { LanternMark() }
             }
+            if let jail {
+                let tint = me?.jailed == true ? Theme.warn : Theme.neon
+                MapCircle(center: jail.coordinate, radius: jail.radiusM)
+                    .foregroundStyle(tint.opacity(0.3))
+                    .stroke(tint, lineWidth: 2)
+                Annotation("", coordinate: jail.coordinate, anchor: .center) {
+                    JailMark(word: jail.word, tint: tint, occupied: atJail, above: !youAbove && nearJail)
+                }
+                if let me, me.jailed, !atJail {
+                    MapPolyline(coordinates: [me.coordinate, jail.coordinate])
+                        .stroke(Theme.warn, style: StrokeStyle(lineWidth: 3, lineCap: .round, dash: [3, 7]))
+                }
+            }
             if let me, me.outside {
                 MapPolyline(coordinates: [me.coordinate, Self.wayBack(from: me.coordinate, to: shown)])
                     .stroke(Theme.outside, style: StrokeStyle(lineWidth: 3, lineCap: .round, dash: [3, 7]))
@@ -72,7 +100,7 @@ struct CurfewMap: View, Equatable {
                 Annotation("", coordinate: p.coordinate, anchor: .center) { CurfewDot(person: p) }
             }
             if let me {
-                Annotation("", coordinate: me.coordinate, anchor: .center) { MeDot(me: me) }
+                Annotation("", coordinate: me.coordinate, anchor: .center) { MeDot(me: me, above: youAbove) }
             }
         }
         .mapStyle(.standard(elevation: .flat, emphasis: .muted, pointsOfInterest: .excludingAll))
@@ -87,6 +115,20 @@ struct CurfewMap: View, Equatable {
             // Once you've moved the map yourself, it stays where you put it.
             if !camera.positionedByUser { frame(animated: true) }
         }
+    }
+
+    // MARK: Names that would overlap
+
+    private var toJail: Double? {
+        guard let me, let jail else { return nil }
+        return Geo.distance(me.coordinate, jail.coordinate)
+    }
+    private var atJail: Bool { toJail.map { $0 <= CurfewRules.arrivedM } ?? false }
+    private var nearJail: Bool { toJail.map { $0 < 60 } ?? false }
+    /// Close to the jail, your name and the jail's go on opposite sides.
+    private var youAbove: Bool {
+        guard nearJail, let me, let jail else { return false }
+        return atJail || me.lat > jail.lat
     }
 
     // MARK: Camera
@@ -113,7 +155,7 @@ struct CurfewMap: View, Equatable {
         // Large text leaves the map less height, so the buttons sit side by side.
         let layout = typeSize.isAccessibilitySize ? AnyLayout(HStackLayout(spacing: 8)) : AnyLayout(VStackLayout(spacing: 8))
         return layout {
-            button("viewfinder", "Show the whole light") { frame(animated: true) }
+            button("viewfinder", "Show the whole game") { frame(animated: true) }
             if let me {
                 button("location.fill", "Show where I am") {
                     let near = MapCameraPosition.camera(MapCamera(centerCoordinate: me.coordinate, distance: 420))
@@ -213,22 +255,23 @@ private struct Named<Dot: View>: View {
 
 struct MeDot: View {
     let me: CurfewMap.Me
+    var above = false
 
     private var tint: Color { me.outside ? Theme.outside : me.hunter ? Theme.neon : .white }
-    private var word: String { me.outside ? "You · outside" : me.unseen ? "You · unseen" : "You" }
+    private var word: String { me.outside ? "You · outside" : me.safe ? "You · safe" : me.unseen ? "You · unseen" : "You" }
 
     var body: some View {
-        Named(name: word, tint: tint) {
+        Named(name: word, above: above, tint: tint) {
             Circle().fill(tint)
                 .frame(width: 24, height: 24)
                 .overlay(Circle().strokeBorder(Theme.bg, lineWidth: 3))
                 .padding(4)
                 .overlay {
-                    if me.unseen { Circle().strokeBorder(.white, style: StrokeStyle(lineWidth: 2, dash: [4, 3])) }
+                    if me.safe { Circle().strokeBorder(Theme.ok, lineWidth: 3) } else if me.unseen { Circle().strokeBorder(.white, style: StrokeStyle(lineWidth: 2, dash: [4, 3])) }
                 }
         }
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel(me.outside ? "You, outside the light" : me.unseen ? "You, unseen" : "You")
+        .accessibilityLabel(me.outside ? "You, outside" : me.safe ? "You, can't be tagged yet" : me.unseen ? "You, unseen" : "You")
     }
 }
 
@@ -272,5 +315,30 @@ struct LanternMark: View {
         }
         .accessibilityElement(children: .ignore)
         .accessibilityLabel("Lantern")
+    }
+}
+
+/// The jail. Big enough to spot when the circle itself is only a few points wide.
+struct JailMark: View {
+    let word: String
+    let tint: Color
+    /// You're standing in it, so your dot takes the middle.
+    var occupied = false
+    var above = false
+
+    var body: some View {
+        Named(name: word, above: above) {
+            Circle().fill(tint.opacity(0.35))
+                .overlay(Circle().strokeBorder(tint, lineWidth: 2.5))
+                .overlay {
+                    if !occupied {
+                        Image(systemName: "lock.fill").font(.system(size: 13, weight: .heavy)).foregroundStyle(.white)
+                            .shadow(color: Theme.bg, radius: 2)
+                    }
+                }
+                .frame(width: occupied ? 46 : 34, height: occupied ? 46 : 34)
+        }
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(word.replacingOccurrences(of: " ·", with: ","))
     }
 }

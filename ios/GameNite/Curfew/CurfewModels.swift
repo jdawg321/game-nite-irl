@@ -18,6 +18,10 @@ struct CurfewState: Codable, Equatable {
     var people: [Person] = []
     /// Hunters only: runners whose phone never sent a location, so they have no dot.
     var noLocation: [CurfewName] = []
+    /// What the organizer turned on. nil from a server that doesn't say; `CurfewSetup` fills the gaps.
+    var rules: Rules?
+    /// Only in games with a jail. Hunters get the place, but not who's in it.
+    var jail: Jail?
 
     /// Everyone this phone already shows as a hunter: runners get the list for "Who tagged
     /// you?", hunters see each other, and you know your own side.
@@ -28,7 +32,7 @@ struct CurfewState: Codable, Equatable {
     }
 
     enum CodingKeys: String, CodingKey {
-        case me, light, lantern, counts, hint, taggers, people
+        case me, light, lantern, counts, hint, taggers, people, rules, jail
         case noLocation = "no_location"
         case nextLanternS = "next_lantern_s"
         case nextHintS = "next_hint_s"
@@ -45,6 +49,17 @@ struct CurfewState: Codable, Equatable {
         /// Outside too long: hunters see you live.
         var exposed = false
         var lanternProgressS: Double = 0
+        var jailedAtS: Double?
+        /// The server has a fresh location for you at the jail, so you can be freed.
+        var atJail = false
+        /// Just broken out: nobody can tag you before this second of play.
+        var safeUntilS: Double?
+        /// A hunter who has been standing by the jail.
+        var tooClose = false
+        /// How many people you've broken out.
+        var rescues = 0
+        /// Only while you're a free runner in the jail circle.
+        var rescue: Rescue?
 
         enum CodingKeys: String, CodingKey {
             case role, tags, outside, exposed
@@ -53,7 +68,72 @@ struct CurfewState: Codable, Equatable {
             case unseenUntilS = "unseen_until_s"
             case outsideS = "outside_s"
             case lanternProgressS = "lantern_progress_s"
+            case rescues, rescue
+            case jailedAtS = "jailed_at_s"
+            case atJail = "at_jail"
+            case safeUntilS = "safe_until_s"
+            case tooClose = "too_close"
         }
+
+        /// Seconds until you can be tagged again, or nil when you already can.
+        func safeLeft(at el: Double) -> Double? { safeUntilS.flatMap { $0 > el ? $0 - el : nil } }
+    }
+
+    struct Rules: Codable, Equatable {
+        var onTag: String?
+        var lightShrinks: Bool?
+        var hints: Bool?
+        var lanterns: Bool?
+        enum CodingKeys: String, CodingKey {
+            case hints, lanterns
+            case onTag = "on_tag"
+            case lightShrinks = "light_shrinks"
+        }
+    }
+
+    struct Rescue: Codable, Equatable {
+        /// Who you picked. nil means whoever has been in jail longest.
+        var target: UUID?
+        var progressS: Double = 0
+        var needS: Double = CurfewRules.rescueS
+        /// You just freed someone: step out before you can free another.
+        var mustLeave = false
+
+        enum CodingKeys: String, CodingKey {
+            case target
+            case progressS = "progress_s"
+            case needS = "need_s"
+            case mustLeave = "must_leave"
+        }
+
+        /// Counts on between updates, but only the server can finish it.
+        func progress(sinceUpdate: Double) -> Double { min(progressS + min(max(0, sinceUpdate), 4), needS) }
+    }
+
+    struct Jail: Codable, Equatable {
+        var lat: Double
+        var lng: Double
+        var radiusM: Double = 15
+        var people: [Inmate] = []
+
+        enum CodingKeys: String, CodingKey { case lat, lng, people; case radiusM = "radius_m" }
+
+        var coordinate: CLLocationCoordinate2D { .init(latitude: lat, longitude: lng) }
+        /// Who can be freed right now, longest in jail first.
+        var arrived: [Inmate] { people.filter(\.arrived).sorted { $0.sinceS < $1.sinceS } }
+        var onTheWay: [Inmate] { people.filter { !$0.arrived }.sorted { $0.sinceS < $1.sinceS } }
+        /// Who goes free next: your pick if they're here, or else whoever has waited longest.
+        func next(_ target: UUID?) -> Inmate? { arrived.first { $0.userId == target } ?? arrived.first }
+    }
+
+    struct Inmate: Codable, Equatable, Identifiable {
+        var userId: UUID
+        var name: String?
+        var sinceS: Double = 0
+        var arrived = false
+        enum CodingKeys: String, CodingKey { case name, arrived; case userId = "user_id"; case sinceS = "since_s" }
+        var id: UUID { userId }
+        var displayName: String { name ?? "Player" }
     }
 
     struct Lantern: Codable, Equatable {
@@ -81,8 +161,10 @@ struct CurfewState: Codable, Equatable {
     }
 
     struct Counts: Codable, Equatable {
+        /// Free runners only.
         var runners: Int
         var hunters: Int
+        var jailed = 0
     }
 
     /// Somewhere in this circle was a runner. Never says who.
@@ -148,7 +230,48 @@ extension CurfewState {
                   nextHintS: try c.decodeIfPresent(Double.self, forKey: .nextHintS),
                   taggers: try c.decodeIfPresent([CurfewName].self, forKey: .taggers) ?? [],
                   people: try c.decodeIfPresent([Person].self, forKey: .people) ?? [],
-                  noLocation: try c.decodeIfPresent([CurfewName].self, forKey: .noLocation) ?? [])
+                  noLocation: try c.decodeIfPresent([CurfewName].self, forKey: .noLocation) ?? [],
+                  rules: try c.decodeIfPresent(Rules.self, forKey: .rules),
+                  jail: try c.decodeIfPresent(Jail.self, forKey: .jail))
+    }
+}
+
+extension CurfewState.Counts {
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        self.init(runners: try c.decodeIfPresent(Int.self, forKey: .runners) ?? 0,
+                  hunters: try c.decodeIfPresent(Int.self, forKey: .hunters) ?? 0,
+                  jailed: try c.decodeIfPresent(Int.self, forKey: .jailed) ?? 0)
+    }
+}
+
+extension CurfewState.Rescue {
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        self.init(target: try c.decodeIfPresent(UUID.self, forKey: .target),
+                  progressS: try c.decodeIfPresent(Double.self, forKey: .progressS) ?? 0,
+                  needS: try c.decodeIfPresent(Double.self, forKey: .needS) ?? CurfewRules.rescueS,
+                  mustLeave: try c.decodeIfPresent(Bool.self, forKey: .mustLeave) ?? false)
+    }
+}
+
+extension CurfewState.Jail {
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        self.init(lat: try c.decode(Double.self, forKey: .lat),
+                  lng: try c.decode(Double.self, forKey: .lng),
+                  radiusM: try c.decodeIfPresent(Double.self, forKey: .radiusM) ?? 15,
+                  people: try c.decodeIfPresent([CurfewState.Inmate].self, forKey: .people) ?? [])
+    }
+}
+
+extension CurfewState.Inmate {
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        self.init(userId: try c.decode(UUID.self, forKey: .userId),
+                  name: try c.decodeIfPresent(String.self, forKey: .name),
+                  sinceS: try c.decodeIfPresent(Double.self, forKey: .sinceS) ?? 0,
+                  arrived: try c.decodeIfPresent(Bool.self, forKey: .arrived) ?? false)
     }
 }
 
@@ -163,7 +286,13 @@ extension CurfewState.Me {
                   outside: try c.decodeIfPresent(Bool.self, forKey: .outside) ?? false,
                   outsideS: try c.decodeIfPresent(Double.self, forKey: .outsideS) ?? 0,
                   exposed: try c.decodeIfPresent(Bool.self, forKey: .exposed) ?? false,
-                  lanternProgressS: try c.decodeIfPresent(Double.self, forKey: .lanternProgressS) ?? 0)
+                  lanternProgressS: try c.decodeIfPresent(Double.self, forKey: .lanternProgressS) ?? 0,
+                  jailedAtS: try c.decodeIfPresent(Double.self, forKey: .jailedAtS),
+                  atJail: try c.decodeIfPresent(Bool.self, forKey: .atJail) ?? false,
+                  safeUntilS: try c.decodeIfPresent(Double.self, forKey: .safeUntilS),
+                  tooClose: try c.decodeIfPresent(Bool.self, forKey: .tooClose) ?? false,
+                  rescues: try c.decodeIfPresent(Int.self, forKey: .rescues) ?? 0,
+                  rescue: try c.decodeIfPresent(CurfewState.Rescue.self, forKey: .rescue))
     }
 }
 
@@ -262,6 +391,30 @@ enum CurfewRules {
     static let silentLimitS: Double = 90
     /// Warn well before that. Phones report about every 5 s in this game.
     static let silentWarnS: Double = 30
+    /// Staying in the jail circle this long frees one person.
+    static let rescueS: Double = 10
+    /// Someone just freed can't be tagged for this long.
+    static let safeS: Double = 20
+    /// A jailed player this close to the jail has arrived.
+    static let arrivedM: Double = 20
+}
+
+/// Which parts of Curfew are on in this game. The server's word comes first, then the settings.
+struct CurfewSetup: Equatable {
+    var jail: Bool
+    var shrinks: Bool
+    var hints: Bool
+    var lanterns: Bool
+
+    init(_ c: GameConfig, _ r: CurfewState.Rules? = nil) {
+        jail = r?.onTag.map { $0 == "jail" } ?? c.hasJail
+        shrinks = r?.lightShrinks ?? c.lightShrinks
+        hints = r?.hints ?? c.hints
+        lanterns = r?.lanterns ?? c.lanterns
+    }
+
+    /// Without shrinking there's no "light" to explain, just the game area.
+    var place: String { shrinks ? "light" : "game area" }
 }
 
 /// Whether you're outside the light, from your own GPS when it's good and the server when it isn't.
@@ -312,6 +465,16 @@ enum CurfewWords {
 
     static func runnersLeft(_ n: Int) -> String { n == 1 ? "1 runner left" : "\(n) runners left" }
     static func runners(_ n: Int) -> String { n == 1 ? "1 runner" : "\(n) runners" }
+    static func runnersFree(_ n: Int) -> String { n == 1 ? "1 runner free" : "\(n) runners free" }
+    static func times(_ n: Int) -> String { n == 0 ? "Never" : n == 1 ? "Once" : "\(n) times" }
+    static func people(_ n: Int) -> String { n == 1 ? "1 person" : "\(n) people" }
+
+    /// "north", "southeast": the way to go when you can't see the map.
+    static func compass(_ degrees: Double) -> String {
+        let words = ["north", "northeast", "east", "southeast", "south", "southwest", "west", "northwest"]
+        return words[(Int((degrees / 45).rounded()) % 8 + 8) % 8]
+    }
+
     static func hunters(_ n: Int) -> String { n == 1 ? "1 hunter" : "\(n) hunters" }
     static func tags(_ n: Int) -> String { n == 1 ? "1 tag" : "\(n) tags" }
 
@@ -334,10 +497,17 @@ struct CurfewResults: Codable, Equatable {
     var runners: [Runner] = []
     var hunters: [Hunter] = []
     var mostTags: MostTags?
+    /// "join" or "jail". Missing from games played before there was a jail.
+    var onTag: String?
+    var mostRescues: MostRescues?
+
+    var hasJail: Bool { onTag == "jail" }
 
     enum CodingKeys: String, CodingKey {
         case me, survivors, runners, hunters
         case mostTags = "most_tags"
+        case onTag = "on_tag"
+        case mostRescues = "most_rescues"
     }
 
     struct Me: Codable, Equatable {
@@ -345,10 +515,13 @@ struct CurfewResults: Codable, Equatable {
         var startedAs: PlayerRole?
         var tags: Int?
         var taggedAtS: Double?
+        var rescues: Int?
+        var timesJailed: Int?
         enum CodingKeys: String, CodingKey {
-            case role, tags
+            case role, tags, rescues
             case startedAs = "started_as"
             case taggedAtS = "tagged_at_s"
+            case timesJailed = "times_jailed"
         }
     }
 
@@ -356,11 +529,13 @@ struct CurfewResults: Codable, Equatable {
         var userId: UUID
         var name: String?
         var place: Int?
+        /// Time spent free. In games with a jail, time in jail doesn't count.
         var lastedS: Double
         var survived: Bool
         var shared: Bool
+        var rescues: Int?
         enum CodingKeys: String, CodingKey {
-            case name, place, survived, shared
+            case name, place, survived, shared, rescues
             case userId = "user_id"
             case lastedS = "lasted_s"
         }
@@ -383,6 +558,16 @@ struct CurfewResults: Codable, Equatable {
         var name: String?
         var tags: Int
     }
+
+    struct MostRescues: Codable, Equatable {
+        var name: String?
+        var rescues: Int
+    }
+
+    /// Everyone who broke someone out, most first.
+    var rescuers: [Runner] {
+        runners.filter { ($0.rescues ?? 0) > 0 }.sorted { ($0.rescues ?? 0) > ($1.rescues ?? 0) }
+    }
 }
 
 extension CurfewResults {
@@ -392,7 +577,9 @@ extension CurfewResults {
                   survivors: try c.decodeIfPresent([CurfewName].self, forKey: .survivors) ?? [],
                   runners: try c.decodeIfPresent([Runner].self, forKey: .runners) ?? [],
                   hunters: try c.decodeIfPresent([Hunter].self, forKey: .hunters) ?? [],
-                  mostTags: try c.decodeIfPresent(MostTags.self, forKey: .mostTags))
+                  mostTags: try c.decodeIfPresent(MostTags.self, forKey: .mostTags),
+                  onTag: try c.decodeIfPresent(String.self, forKey: .onTag),
+                  mostRescues: try c.decodeIfPresent(MostRescues.self, forKey: .mostRescues))
     }
 }
 
@@ -407,18 +594,19 @@ struct CurfewHeadline: Equatable {
         let mine = r?.runners.first { $0.userId == myId }
         let hunting = r?.hunters.first { $0.userId == myId }
         let count = r?.runners.count ?? 0
+        let jail = r?.hasJail == true
         if let mine, mine.survived {
             kicker = stopped ? "\(over) · you were still free" : "\(over) · you made it"
             big = stopped ? "Still free" : "You made it"
             let others = (r?.survivors ?? []).filter { $0.userId != myId }.map(\.displayName)
             let lasted = CurfewWords.lasted(mine.lastedS)
             detail = stopped ? "You were free for \(lasted)."
-                : others.isEmpty ? "The only runner never caught. 1st of \(count)."
-                : "Free until the end, sharing 1st with \(CurfewWords.names(others))."
+                : others.isEmpty ? "The only runner \(jail ? "free at the end" : "never caught"). 1st of \(count)."
+                : "Free \(jail ? "at" : "until") the end, sharing 1st with \(CurfewWords.names(others))."
         } else if let mine {
-            kicker = "\(over) · you were caught"
+            kicker = jail ? "\(over) · you were in jail" : "\(over) · you were caught"
             big = CurfewWords.lasted(mine.lastedS)
-            var text = "That's how long you lasted."
+            var text = jail ? "That's how long you stayed free." : "That's how long you lasted."
             if let p = mine.place {
                 text += " \(mine.shared ? "Tied for " : "")\(Ordinal.string(p)) of \(count) \(count == 1 ? "runner" : "runners")."
             }

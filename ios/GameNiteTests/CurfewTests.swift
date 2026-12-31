@@ -66,6 +66,59 @@ struct CurfewDecodingTests {
         #expect(s.curfewResults == CurfewResults())
     }
 
+    // Everything the jail added, as the contract spells it.
+    @Test func readsTheJail() throws {
+        let theo = "8b0b1f2e-6c55-4c8e-9d7e-1b1d2c3d4e5f"
+        let r = try state(#"""
+        "rules":{"on_tag":"jail","light_shrinks":true,"hints":false,"lanterns":false},
+        "me":{"role":"runner","jailed_at_s":300.5,"at_jail":false,"safe_until_s":530.4,"too_close":false,"rescues":2,
+              "rescue":{"target":"\#(theo)","progress_s":4.5,"need_s":10,"must_leave":false}},
+        "jail":{"lat":40.2338,"lng":-111.6585,"radius_m":15,"people":[
+          {"user_id":"\#(theo)","name":"Theo","since_s":270,"arrived":true},
+          {"user_id":"8b0b1f2e-6c55-4c8e-9d7e-1b1d2c3d4e50","name":null,"since_s":505.2,"arrived":false}]},
+        "counts":{"runners":5,"hunters":2,"jailed":2},"hint":null,"next_hint_s":null,"lantern":null,"next_lantern_s":null
+        """#)
+        #expect(r.rules == .init(onTag: "jail", lightShrinks: true, hints: false, lanterns: false))
+        #expect(r.me?.jailedAtS == 300.5 && r.me?.safeUntilS == 530.4 && r.me?.rescues == 2)
+        #expect(r.me?.rescue == .init(target: UUID(uuidString: theo), progressS: 4.5, needS: 10, mustLeave: false))
+        #expect(r.jail?.people.count == 2 && r.jail?.arrived.map(\.displayName) == ["Theo"] && r.jail?.onTheWay.map(\.displayName) == ["Player"])
+        #expect(r.counts?.jailed == 2)
+
+        let j = try state(#""me":{"role":"jailed","started_as":"runner","at_jail":true,"rescue":null},"jail":{"lat":1,"lng":2}"#)
+        #expect(j.me?.role == .jailed && j.me?.atJail == true && j.jail?.radiusM == 15 && j.jail?.people == [])
+        #expect(try state(#""me":{"role":"hunter","too_close":true},"jail":{"lat":1,"lng":2,"radius_m":15,"people":[]}"#).me?.tooClose == true)
+    }
+
+    @Test func anOlderReplyWithoutTheNewKeysStillReads() throws {
+        let s = try state(#""me":{"role":"runner","started_as":"runner","tags":0},"counts":{"runners":6,"hunters":4}"#)
+        #expect(s.rules == nil && s.jail == nil && s.counts?.jailed == 0)
+        #expect(s.me == .init(role: .runner, startedAs: .runner))
+        // Half-filled ones too.
+        let half = try state(#""rules":{},"me":{"role":"runner","rescue":{}},"counts":{},"jail":null"#)
+        #expect(half.me?.rescue == .init(target: nil, progressS: 0, needS: 10, mustLeave: false))
+        #expect(half.counts == .init(runners: 0, hunters: 0))
+        // The settings answer for whatever the server left out.
+        var c = GameConfig(mode: .curfew); c.onTag = "jail"; c.lanterns = true
+        #expect(CurfewSetup(c, half.rules) == CurfewSetup(c))
+        #expect(CurfewSetup(c).jail && CurfewSetup(c).hints && CurfewSetup(c).lanterns && CurfewSetup(c).shrinks)
+        #expect(!CurfewSetup(c, .init(onTag: "join", lightShrinks: false, hints: false, lanterns: false)).jail)
+    }
+
+    @Test func readsJailResultsAndOldOnes() throws {
+        let s = ModeStore()
+        let id = "8b0b1f2e-6c55-4c8e-9d7e-1b1d2c3d4e5f"
+        try s.applyResults(Data(#"""
+        {"mode":"curfew","on_tag":"jail","me":{"role":"runner","rescues":2,"times_jailed":1},
+         "runners":[{"user_id":"\#(id)","name":"Maya","place":1,"lasted_s":1100,"survived":true,"shared":false,"rescues":2}],
+         "most_rescues":{"name":"Maya","rescues":2}}
+        """#.utf8))
+        let r = try #require(s.curfewResults)
+        #expect(r.hasJail && r.me?.timesJailed == 1 && r.me?.rescues == 2 && r.mostRescues?.rescues == 2 && r.rescuers.count == 1)
+        try s.applyResults(Data(#"{"mode":"curfew","runners":[{"user_id":"\#(id)","name":"Maya","place":1,"lasted_s":1100,"survived":true,"shared":false}]}"#.utf8))
+        let old = try #require(s.curfewResults)
+        #expect(!old.hasJail && old.mostRescues == nil && old.rescuers.isEmpty && old.runners.count == 1)
+    }
+
     @Test func theLightKeepsMovingBetweenUpdatesAndStopsWhilePaused() throws {
         let s = ModeStore()
         try s.apply(Data("{\(common)}".utf8), at: t0)
@@ -167,8 +220,9 @@ struct CurfewStandingTests {
 // MARK: - What the card says
 
 struct CurfewPanelTests {
+    private static let extras: GameConfig = { var c = GameConfig(mode: .curfew); c.lanterns = true; return c }()
     private func input(_ role: PlayerRole, _ el: Double, _ change: (inout CurfewPanel.Input) -> Void = { _ in }) -> CurfewPanel {
-        var i = CurfewPanel.Input(state: CurfewState(me: .init(role: role), light: light), config: GameConfig(mode: .curfew), el: el, durationS: 1200)
+        var i = CurfewPanel.Input(state: CurfewState(me: .init(role: role), light: light), config: Self.extras, el: el, durationS: 1200)
         change(&i)
         return .make(i)
     }
@@ -274,6 +328,193 @@ struct CurfewPanelTests {
     }
 }
 
+// MARK: - Settings and the jail
+
+struct CurfewJailTests {
+    private let jail = CurfewState.Jail(lat: start.lat, lng: start.lng)
+    private func inmate(_ name: String, _ since: Double, arrived: Bool = true) -> CurfewState.Inmate {
+        .init(userId: UUID(), name: name, sinceS: since, arrived: arrived)
+    }
+    private func input(_ role: PlayerRole, _ el: Double, onTag: String = "jail", _ people: [CurfewState.Inmate] = [],
+                       _ change: (inout CurfewPanel.Input) -> Void = { _ in }) -> CurfewPanel.Input {
+        var c = GameConfig(mode: .curfew)
+        c.onTag = onTag
+        var j = jail
+        j.people = people
+        var i = CurfewPanel.Input(state: CurfewState(me: .init(role: role), light: light, counts: .init(runners: 5, hunters: 2, jailed: people.count),
+                                                     jail: onTag == "jail" ? j : nil), config: c, el: el, durationS: 1200)
+        change(&i)
+        return i
+    }
+
+    // MARK: Rescue
+
+    @Test func theRescueCountsOnButOnlyTheServerFinishesIt() {
+        let r = CurfewState.Rescue(progressS: 4)
+        #expect(r.progress(sinceUpdate: 0) == 4 && r.progress(sinceUpdate: 2.5) == 6.5)
+        // A lost signal doesn't pretend you're done.
+        #expect(r.progress(sinceUpdate: 60) == 8 && r.progress(sinceUpdate: -5) == 4)
+        #expect(CurfewState.Rescue(progressS: 9).progress(sinceUpdate: 3) == 10)
+    }
+
+    @Test func picksOnePersonToFree() {
+        let theo = inmate("Theo", 270), ava = inmate("Ava", 365), sam = inmate("Sam", 505, arrived: false)
+        let p = CurfewPanel.make(input(.runner, 520, [sam, ava, theo]) { $0.state.me?.rescue = .init(progressS: 4); $0.sinceUpdate = 2 })
+        #expect(p.title == "Pick one person to free" && p.note == "Breaking someone out" && p.aside == "6 of 10 seconds" && p.progress == 0.6)
+        #expect(p.picks.map(\.name) == ["Theo", "Ava", "Sam"] && p.picks.map(\.detail) == ["for 4:10", "for 2:35", "On the way"])
+        #expect(p.picks.map(\.selected) == [true, false, false] && p.picks.map(\.ready) == [true, true, false])
+        #expect(p.text == "Theo gets 20 seconds to run before they can be tagged. Come back for the others.")
+
+        let picked = CurfewPanel.make(input(.runner, 520, [theo, ava]) { $0.state.me?.rescue = .init(target: ava.userId) })
+        #expect(picked.picks.first { $0.selected }?.name == "Ava" && picked.text.hasPrefix("Ava gets"))
+        // Your tap shows before the server agrees.
+        #expect(CurfewPanel.make(input(.runner, 520, [theo, ava]) { $0.state.me?.rescue = .init(target: ava.userId); $0.picked = theo.userId })
+            .picks.first { $0.selected }?.name == "Theo")
+        // A pick who was freed by someone else falls back to whoever has waited longest.
+        let gone = CurfewPanel.make(input(.runner, 520, [theo, ava]) { $0.state.me?.rescue = .init(target: UUID()) })
+        #expect(gone.picks[0].selected)
+    }
+
+    @Test func oneInJailNeedsNoPicking() {
+        let p = CurfewPanel.make(input(.runner, 520, [inmate("Theo", 270)]) { $0.state.me?.rescue = .init(progressS: 2) })
+        #expect(p.title == "Stay here to free Theo" && p.picks.isEmpty && !p.text.contains("others"))
+    }
+
+    @Test func waitsForSomeoneToArrive() {
+        let p = CurfewPanel.make(input(.runner, 520, [inmate("Sam", 505, arrived: false)]) { $0.state.me?.rescue = .init(progressS: 10) })
+        #expect(p.title == "Nobody has reached the jail yet" && p.aside == "10 of 10 seconds" && p.rows.first?.value == "Sam")
+    }
+
+    @Test func afterOneYouStepOut() {
+        let more = CurfewPanel.make(input(.runner, 520, [inmate("Ava", 365)]) { $0.state.me?.rescue = .init(mustLeave: true) })
+        #expect(more.title == "Step out to free someone else" && more.progress == nil)
+        #expect(CurfewPanel.make(input(.runner, 520) { $0.state.me?.rescue = .init(mustLeave: true) }).title == "The jail is empty")
+    }
+
+    @Test func yourOwnGPSStartsTheRescueOnScreen() {
+        let theo = inmate("Theo", 270)
+        let near = start.point(90, meters: 8), far = start.point(90, meters: 18)
+        #expect(input(.runner, 520, [theo]) { $0.me = near; $0.goodFix = true }.rescue == .init())
+        #expect(input(.runner, 520, [theo]) { $0.me = near }.rescue == nil)
+        #expect(input(.runner, 520, [theo]) { $0.me = far; $0.goodFix = true }.rescue == nil)
+        // Nobody to free, or not a runner.
+        #expect(input(.runner, 520) { $0.me = near; $0.goodFix = true; $0.state.me?.rescue = .init(progressS: 3) }.rescue == nil)
+        #expect(input(.hunter, 520, [theo]) { $0.me = near; $0.goodFix = true }.rescue == nil)
+    }
+
+    @Test func runnersSeeWhoIsInJailAndHowFar() {
+        let p = CurfewPanel.make(input(.runner, 520, [inmate("Ava", 365), inmate("Theo", 270)]) { $0.me = start.point(90, meters: 115) })
+        #expect(p.rows == [.init(label: "In jail", value: "Theo and Ava")])
+        #expect(p.text == "Stay in the jail circle for 10 seconds to free one person. It's 330 ft away.")
+        #expect(CurfewPanel.make(input(.runner, 520)).rows.isEmpty)
+        #expect(CurfewPanel.counts(input(.runner, 520, [inmate("Ava", 365)]))! == ("5 runners free", "1 in jail"))
+        #expect(CurfewPanel.counts(input(.hunter, 520, [inmate("Ava", 365)]))! == ("5 runners free · 1 in jail", "You tagged 0"))
+        #expect(CurfewPanel.counts(input(.hunter, 520, onTag: "join"))! == ("5 runners left", "You tagged 0"))
+        #expect(CurfewPanel.counts(input(.runner, -5))! == ("5 runners", "2 hunters"))
+    }
+
+    // MARK: Safe after a rescue
+
+    @Test func safeTimeRunsOutByItself() {
+        let me = CurfewState.Me(role: .runner, safeUntilS: 536)
+        #expect(me.safeLeft(at: 520) == 16 && me.safeLeft(at: 535.5) == 0.5)
+        #expect(me.safeLeft(at: 536) == nil && me.safeLeft(at: 600) == nil)
+        #expect(CurfewState.Me(role: .runner).safeLeft(at: 0) == nil)
+        let p = CurfewPanel.make(input(.runner, 520) { $0.state.me?.safeUntilS = 536 })
+        #expect(p.title == "Run. You can't be tagged yet" && p.aside == "0:16 left" && p.tone == .good && p.progress == 0.8)
+        #expect(CurfewPanel.make(input(.runner, 536) { $0.state.me?.safeUntilS = 536 }).note == "The light is shrinking")
+    }
+
+    @Test func freedAndStillInTheCircle() {
+        func panel(_ progress: Double) -> CurfewPanel {
+            CurfewPanel.make(input(.runner, 520, [inmate("Ava", 365)]) { $0.state.me?.safeUntilS = 536; $0.state.me?.rescue = .init(progressS: progress) })
+        }
+        #expect(panel(0).note == "You're free")
+        // Staying put means they're freeing the next person.
+        #expect(panel(5).title == "Stay here to free Ava" && panel(5).text.hasPrefix("You can't be tagged for 16 seconds."))
+    }
+
+    // MARK: In jail
+
+    @Test func walksToTheJailThenWaits() {
+        let me = UUID()
+        let mine = CurfewState.Inmate(userId: me, name: "Jordan", sinceS: 505)
+        let walk = CurfewPanel.make(input(.jailed, 520, [inmate("Ava", 365), mine]) { $0.myId = me; $0.me = start.point(270, meters: 100); $0.goodFix = true })
+        #expect(walk.title == "Walk to the gold circle" && walk.aside == "330 ft away")
+        #expect(walk.text == "It's 330 ft to the east. Nobody can free you until you get there.")
+        #expect(walk.rows == [.init(label: "Also in jail", value: "Ava"), .init(label: "Still free", value: "5 runners")])
+        let there = CurfewPanel.make(input(.jailed, 520, [inmate("Ava", 365), mine]) { $0.myId = me; $0.me = start.point(270, meters: 12); $0.goodFix = true })
+        #expect(there.title == "You're in jail. Wait for a rescue" && there.rows.first?.label == "In jail with you")
+        // Without a good location of its own, the phone goes by the server.
+        #expect(CurfewPanel.make(input(.jailed, 520, [mine]) { $0.myId = me; $0.state.me?.atJail = true }).title == "You're in jail. Wait for a rescue")
+        #expect(CurfewPanel.make(input(.jailed, 520, [mine]) { $0.myId = me }).title == "Walk to the gold circle")
+        #expect(CurfewPanel.counts(input(.jailed, 520)) == nil)
+        #expect(PhaseCopy.curfew(role: .jailed, config: GameConfig(mode: .curfew)).pill == "In jail")
+    }
+
+    @Test func aQuietPhoneInJailCantBeFreed() {
+        let now = Date(timeIntervalSince1970: 1_800_000_000)
+        #expect(CurfewPanel.silentText(last: now.addingTimeInterval(-95), now: now, hunter: false, jailed: true)
+                == "Your location hasn't sent for 1:35. Check your signal. You can't be freed until it sends.")
+    }
+
+    @Test func compassWords() {
+        #expect([0, 44, 90, 200, 337, 350, 360].map(CurfewWords.compass) == ["north", "northeast", "east", "south", "northwest", "north", "north"])
+    }
+
+    @Test func tellsARescueFromAnUndoneTag() {
+        func change(_ a: PlayerRole, _ b: PlayerRole, safe: Double? = nil, jailed: Double? = 400) -> Moment? {
+            Moment.change(from: a, to: b, me: .init(role: b, safeUntilS: safe), jailedAtS: jailed)
+        }
+        #expect(change(.runner, .hunter) == .caught && change(.runner, .jailed) == .jailed && change(.hunter, .runner) == .backIn)
+        #expect(change(.jailed, .runner, safe: 470) == .freed)
+        #expect(change(.jailed, .runner) == .backIn)
+        // Safe time left over from an earlier rescue doesn't count.
+        #expect(change(.jailed, .runner, safe: 320) == .backIn)
+        #expect(change(.runner, .runner) == nil && change(.pending, .runner) == nil)
+    }
+
+    // MARK: Words for each setting
+
+    @Test func theTagSheetSaysWhatHappens() {
+        #expect(WhoTaggedSheet.effect(lastRunner: false, jail: false) == "They get the tag, and you become a hunter right away.")
+        #expect(WhoTaggedSheet.effect(lastRunner: false, jail: true) == "They get the tag, and you walk to the jail. Another runner can break you out.")
+        #expect(WhoTaggedSheet.effect(lastRunner: true, jail: true).contains("last free runner"))
+        #expect(CurfewPanel.touchNote(jail: true).hasSuffix("then walk to the jail.") && !CurfewPanel.touchNote(jail: false).contains("jail"))
+    }
+
+    @Test func aStandardHunterGetsNoHints() {
+        let theo = CurfewState.Person(userId: UUID(), name: "Theo", lat: 0, lng: 0, group: "runner", outside: true)
+        let p = CurfewPanel.make(input(.hunter, 520, onTag: "join") { $0.state.people = [theo] })
+        #expect(p.title == "No hints. Go find them" && p.aside == "1 seen live")
+        #expect(p.text == "You only see a runner on the map if they stay outside the light too long. Right now that's Theo.")
+        #expect(CurfewPanel.make(input(.hunter, 520, onTag: "join")).text.hasSuffix("too long."))
+        #expect(CurfewPanel.make(input(.hunter, -30, onTag: "join")).text.hasPrefix("There are no hints"))
+    }
+
+    /// Nothing on the card may mention a part of the game that's off.
+    @Test func neverMentionsWhatIsOff() {
+        for (jail, shrinks, extras) in CurfewWalkthroughTests.combinations {
+            let c = CurfewWalkthroughTests.config(jail, shrinks, extras)
+            for role in [PlayerRole.runner, .hunter] {
+                for el in [-30.0, 100, 500, 1100, 1200] {
+                    for out in [false, true] {
+                        var s = CurfewState(me: .init(role: role), light: shrinks ? light : CurfewLight(start: start, end: start, holdS: 300, shrinkS: 720),
+                                            counts: .init(runners: 5, hunters: 2))
+                        if jail { s.jail = self.jail }
+                        let i = CurfewPanel.Input(state: s, config: c, el: el, durationS: 1200,
+                                                  standing: CurfewStanding(outside: out, backM: 30, exposed: false, graceS: 40))
+                        let p = CurfewPanel.make(i), n = CurfewPanel.counts(i)
+                        CurfewWalkthroughTests.check([p.note, p.aside ?? "", p.title, p.text, n?.left ?? "", n?.right ?? "",
+                                                      CurfewPanel.touchNote(jail: jail), WhoTaggedSheet.effect(lastRunner: out, jail: jail)].joined(separator: " "),
+                                                     jail: jail, shrinks: shrinks, hints: extras != .none, lanterns: extras == .lanterns, blind: true)
+                    }
+                }
+            }
+        }
+    }
+}
+
 // MARK: - Words and results
 
 struct CurfewResultsTests {
@@ -309,18 +550,72 @@ struct CurfewResultsTests {
         #expect(CurfewHeadline(nil, myId: me, stopped: false, endReason: "3 runners made it").detail == "3 runners made it")
     }
 
+    @Test func theHeadlineWithAJail() {
+        var free = results(900, survived: true, place: 1)
+        free.onTag = "jail"
+        #expect(CurfewHeadline(free, myId: me, stopped: false, endReason: nil).detail == "The only runner free at the end. 1st of 1.")
+        var caught = results(860, survived: false, place: 4, others: ["Maya", "Leo", "Ava"])
+        caught.onTag = "jail"; caught.hunters = []; caught.me = .init(rescues: 2, timesJailed: 1)
+        let h = CurfewHeadline(caught, myId: me, stopped: false, endReason: nil)
+        #expect(h.kicker == "Curfew over · you were in jail" && h.big == "14:20")
+        #expect(h.detail == "That's how long you stayed free. 4th of 4 runners.")
+    }
+
     @MainActor @Test func sharingNeverNamesAnyoneElse() {
         let r = results(860, survived: false, place: 4, others: ["Maya"])
         #expect(CurfewResultsView.shareText(r, myId: me, title: "Friday") == "I lasted 14:20 in Curfew at Friday on Game Nite.")
         #expect(CurfewResultsView.shareText(r, myId: UUID(), title: "Friday") == nil)
+        var jail = r
+        jail.onTag = "jail"
+        #expect(CurfewResultsView.shareText(jail, myId: me, title: "Friday") == "I stayed free for 14:20 in Curfew at Friday on Game Nite.")
     }
 }
 
 // MARK: - Walkthrough
 
 struct CurfewWalkthroughTests {
-    @Test func followsTheOrganizersSettings() {
+    enum Extras: CaseIterable { case none, hints, lanterns }
+
+    static let combinations: [(jail: Bool, shrinks: Bool, extras: Extras)] =
+        [false, true].flatMap { j in [false, true].flatMap { s in Extras.allCases.map { (j, s, $0) } } }
+
+    static func config(_ jail: Bool, _ shrinks: Bool, _ extras: Extras) -> GameConfig {
         var c = GameConfig(mode: .curfew)
+        c.onTag = jail ? "jail" : "join"
+        c.lightShrinks = shrinks
+        c.hints = extras != .none
+        c.lanterns = extras == .lanterns
+        return c
+    }
+
+    /// `blind` allows "no hints", which hunters are told on purpose.
+    static func check(_ text: String, jail: Bool, shrinks: Bool, hints: Bool, lanterns: Bool, blind: Bool = false) {
+        var t = text.lowercased().replacingOccurrences(of: "light touch", with: "")
+        if blind { t = t.replacingOccurrences(of: "no hints", with: "") }
+        if !jail { #expect(!t.contains("jail"), "\(text)") }
+        if !hints { #expect(!t.contains("hint"), "\(text)") }
+        if !lanterns { #expect(!t.contains("lantern") && !t.contains("unseen"), "\(text)") }
+        if !shrinks {
+            for word in ["shrink", "smaller", "dashed", "last circle", "the light"] { #expect(!t.contains(word), "\(text)") }
+        }
+    }
+
+    @Test func everyCombinationOnlyExplainsWhatIsOn() {
+        for (jail, shrinks, extras) in Self.combinations {
+            let c = Self.config(jail, shrinks, extras)
+            let w = Walkthrough.curfew(c), text = w.beats.map { $0.title + " " + $0.text }.joined(separator: " ")
+            Self.check(text, jail: jail, shrinks: shrinks, hints: extras != .none, lanterns: extras == .lanterns)
+            #expect(w.beats.count == 4 + (jail ? 1 : 0) + (extras == .none ? 0 : extras == .hints ? 1 : 2))
+            // And it does explain everything that is.
+            #expect(text.contains(jail ? "Tagged? Go to jail" : "Tagged? Now you hunt"))
+            #expect(text.contains("Break people out") == jail)
+            #expect(text.contains(shrinks ? "gets smaller" : "Stay in the game area"))
+            #expect(text.contains("Hunters get hints") == (extras != .none) && text.contains("Reach a lantern") == (extras == .lanterns))
+        }
+    }
+
+    @Test func followsTheOrganizersNumbers() {
+        var c = Self.config(false, true, .lanterns)
         let w = Walkthrough.curfew(c)
         #expect(w.gameName == "Curfew" && w.beats.count == 6)
         #expect(w.beats[0].title == "2 hunters, everyone else runs" && w.beats[0].text.contains("2 minutes"))
@@ -335,11 +630,34 @@ struct CurfewWalkthroughTests {
 
     /// Reduce Motion shows each step 80% of the way through, so that frame has to tell the story.
     @Test func eachStepsStillPictureShowsItsPoint() {
-        func outside(_ t: Double) -> Bool {
-            let p = SardinesScene.position(CurfewWalkthroughScene.leo, at: t)
-            return hypot(p.x, p.y) > CurfewWalkthroughScene.radius(at: t)
+        typealias Scene = CurfewWalkthroughScene
+        for (jail, shrinks, extras) in Self.combinations {
+            let steps = CurfewStep.steps(Self.config(jail, shrinks, extras))
+            for (i, step) in steps.enumerated() {
+                let t = Double(i) * 6 + 4.8
+                func at(_ who: Scene.Who) -> CGPoint { Scene.position(who, at: t, steps: steps, jail: jail, shrinks: shrinks) }
+                let r = Scene.radius(at: t, shrinks: shrinks)
+                for who in Scene.Who.allCases where !(who == .leo && step == .area) { #expect(hypot(at(who).x, at(who).y) < r, "\(who) in \(step)") }
+                #expect((hypot(at(.leo).x, at(.leo).y) > r) == (step == .area))
+                // Rescuer and rescued stand in the jail while the hunters are clear of it.
+                if step == .breakout {
+                    #expect(hypot(at(.hunterA).x, at(.hunterA).y) > 0.25 && hypot(at(.hunterB).x, at(.hunterB).y) > 0.25)
+                }
+            }
         }
-        #expect(!outside(4.8) && outside(10.8) && !outside(16.8) && !outside(28.8) && !outside(34.8))
-        #expect(28.8 > CurfewWalkthroughScene.taggedAt)
+        #expect(28.8 > Scene.taggedAt && 34.8 > Scene.freedAt)
+    }
+
+    @Test func nobodyJumpsWhenAStepIsSkipped() {
+        for (jail, shrinks, extras) in Self.combinations {
+            let steps = CurfewStep.steps(Self.config(jail, shrinks, extras))
+            for who in CurfewWalkthroughScene.Who.allCases {
+                func at(_ t: Double) -> CGPoint { CurfewWalkthroughScene.position(who, at: t, steps: steps, jail: jail, shrinks: shrinks) }
+                for t in stride(from: 0.0, to: Double(steps.count) * 6 - 0.05, by: 0.05) {
+                    let a = at(t), b = at(t + 0.05)
+                    #expect(hypot(a.x - b.x, a.y - b.y) < 0.08, "\(who) at \(t)")
+                }
+            }
+        }
     }
 }
